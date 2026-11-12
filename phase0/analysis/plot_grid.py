@@ -135,8 +135,8 @@ for b, colour, marker in zip(BATCHES, BATCH_COLOURS, BATCH_MARKERS):
     ax.errorbar(x, y, yerr=[yl, yh], fmt=marker, color=colour, markersize=7,
                 markeredgecolor="white", markeredgewidth=0.8, elinewidth=1, capsize=0,
                 label=b_label(b))
-ax.axvline(2, color="#9a9993", linewidth=1)
-ax.text(2.2, 0.712, "2 rad", fontsize=8, color=MUTED)
+ax.axvline(np.pi, color="#9a9993", linewidth=1)
+ax.text(np.pi * 1.1, 0.712, "π rad", fontsize=8, color=MUTED)
 ax.set_xscale("log")
 ax.set_xlabel("α × number of steps in 50 epochs (rad)")
 ax.set_ylabel("validation loss at the best epoch")
