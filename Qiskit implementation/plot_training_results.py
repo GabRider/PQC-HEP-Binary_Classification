@@ -22,6 +22,7 @@ Each figure is also saved as PDF.
 
 from pathlib import Path
 import csv
+import json
 
 import numpy as np
 import matplotlib
@@ -537,13 +538,37 @@ def plot_losses(
 
     _save(fig, plots_dir, "loss_train_vs_val")
 
+# ============================================================
+# 4. FOM
+# ============================================================
+
+
+def plot_fom_vs_cut(fom_results, plots_dir):
+    fig, ax = plt.subplots(figsize=(8, 5))
+
+    ax.plot(
+        fom_results[:, 0],
+        fom_results[:, 3],
+        color="tab:purple",
+        linewidth=2,
+        label="Testing FOM"
+    )
+
+    ax.set_xlabel("PQC output cut")
+    ax.set_ylabel("Asimov significance")
+    ax.set_title("Figure of Merit — Testing")
+    ax.set_xlim(0, 1)
+    ax.grid(True, alpha=0.3)
+    ax.legend()
+
+    _save(fig, plots_dir, "fom_vs_cut")
 
 
 # ============================================================
 # MAIN FUNCTION
 # ============================================================
 
-def generate_all_plots(output_dir, include_testing=True):
+def generate_all_plots(output_dir, include_testing=True, include_fom=False):
     """
     Generate diagnostic plots from a training output folder.
 
@@ -563,6 +588,9 @@ def generate_all_plots(output_dir, include_testing=True):
     val_path = output_dir / "val_predictions.csv"
     test_path = output_dir / "test_predictions.csv"
     history_path = output_dir / "history.csv"
+
+    fom_csv_path = output_dir / "fom" / "fom_testing.csv"
+    fom_json_path = output_dir / "fom" / "fom_results.json"
 
     for path in (train_path, val_path, history_path):
         if not path.is_file():
@@ -662,6 +690,27 @@ def generate_all_plots(output_dir, include_testing=True):
             "Skipping testing ROC plots."
         )
 
+    # 5. Figure of Merit plots
+
+    if include_fom:
+
+        if not fom_csv_path.is_file() or not fom_json_path.is_file():
+            raise FileNotFoundError(
+                "FOM results not found. Cannot generate FOM plots."
+            )
+
+        fom_results = np.loadtxt(
+            fom_csv_path,
+            delimiter=",",
+            skiprows=1,
+            ndmin=2
+        )
+
+        plot_fom_vs_cut(
+            fom_results,
+            plots_dir
+            )
+
     print("  All diagnostic plots generated successfully.")
 
     return plots_dir
@@ -687,6 +736,18 @@ if __name__ == "__main__":
 
     args = parser.parse_args()
 
-    plots_dir = generate_all_plots(args.output_dir)
+    output_dir = Path(args.output_dir)
+
+    has_fom = (
+        (output_dir / "fom" / "fom_testing.csv").is_file()
+        and
+        (output_dir / "fom" / "fom_results.json").is_file()
+    )
+
+    plots_dir = generate_all_plots(
+        args.output_dir,
+        include_testing=True,
+        include_fom=has_fom
+    )
 
     print(f"Figures saved to: {plots_dir}")

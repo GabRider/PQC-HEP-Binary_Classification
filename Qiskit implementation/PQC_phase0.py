@@ -152,12 +152,23 @@ TEST_SIG_FILE = "test_sig.csv"
 TEST_BKG_FILE = "test_bkg.csv"
 
 # None = use all testing events
-N_TEST = 5000
+N_TEST = None
 
-# Evaluation options
+# Evaluation
 RUN_TESTING = True
+GENERATE_FOM = True
+
+# Plotting
+GENERATE_PLOTS = True #only generates plots if True
 GENERATE_TEST_PLOTS = True
-GENERATE_FOM = False
+GENERATE_FOM_PLOTS = True
+
+FOM_LUMINOSITY = 35866.0
+FOM_SYSTEMATIC = 0.20
+
+FOM_CUT_MIN = 0.0
+FOM_CUT_MAX = 1.0
+FOM_CUT_STEP = 0.002
 
 # Event ordering.
 # Controls the order and randomisation of training events.
@@ -280,8 +291,7 @@ SHOW_ELAPSED_TIME = True
 #         circuit{N}_layers{L}_{iter}iter_batch{batch}_{timestamp}
 # string: folder name becomes {RUN_TAG}_circuit{N}_layers{L}_{iter}iter_batch{batch}_{timestamp}
 RUN_TAG = None
-# Automatically generate diagnostic plots after training.
-GENERATE_PLOTS = True  #only generates plots if True
+
 
 # =============================================================================
 # END OF USER SETTINGS
@@ -792,7 +802,11 @@ val_events  = np.array(vs_feats + vb_feats)
 val_weights = np.array(vs_w + vb_w, dtype=float)
 val_labels  = np.array(vs_l + vb_l, dtype=float)
 val_processes = np.asarray(vs_processes + vb_processes, dtype=str)
-
+# Number of available events per process before validation selection
+val_process_counts_full = {
+    proc: int(np.sum(val_processes == proc))
+    for proc in np.unique(val_processes)
+}
 rng_val = np.random.default_rng(seed=DATA_SHUFFLE_SEED)
 
 if BALANCE_VAL_CLASSES:
@@ -828,6 +842,11 @@ val_weights = val_weights[val_idx]
 val_labels  = val_labels[val_idx]
 # Preserve original validation weights before class balancing.
 val_physics_weights = val_weights.copy()
+# Number of selected events per process
+val_process_counts_selected = {
+    proc: int(np.sum(val_processes == proc))
+    for proc in np.unique(val_processes)
+}
 
 # Same weight normalisation as the training set: sum(w_S) = sum(w_B) = N(background).
 _vs = val_labels == 1
@@ -871,6 +890,12 @@ if RUN_TESTING:
         dtype=str
     )
 
+    # Number of available events per process before testing selection
+    test_process_counts_full = {
+        proc: int(np.sum(test_processes == proc))
+        for proc in np.unique(test_processes)
+    }
+
     if N_TEST is not None:
         if not (1 <= N_TEST <= len(test_events)):
             raise ValueError("Invalid N_TEST")
@@ -888,6 +913,12 @@ if RUN_TESTING:
         test_physics_weights = test_physics_weights[test_idx]
         test_labels = test_labels[test_idx]
         test_processes = test_processes[test_idx]
+
+    # Number of selected events per process
+    test_process_counts_selected = {
+        proc: int(np.sum(test_processes == proc))
+        for proc in np.unique(test_processes)
+    }
 
     # Apply the SAME scaling learned from training.
     if FEATURE_SCALING == "zscore":
@@ -1162,6 +1193,94 @@ def compute_batch_gradient_and_loss(batch_circuits, batch_labels, batch_weights,
         gradients[k] = float(np.dot(dL_dp, dpdtheta) / N)
 
     return gradients, batch_loss
+
+# --- Figure of Merit ----------------------------------------------------------
+
+def compute_fom(signal, background, systematic):
+    """Asimov discovery significance with background systematics."""
+
+    S = float(signal)
+    B = float(background)
+    f = float(systematic)
+
+    if S < 0 or B < 0 or f < 0:
+        raise ValueError("Invalid FOM inputs.")
+
+    if B <= 0:
+        return np.nan
+
+    if S == 0:
+        return 0.0
+
+    if f == 0:
+        z2 = 2.0 * (
+            (S + B) * np.log1p(S / B) - S
+        )
+        return float(np.sqrt(max(z2, 0.0)))
+
+    sigma2 = (f * B) ** 2
+
+    term1 = (S + B) * np.log(
+        ((S + B) * (B + sigma2)) /
+        (B**2 + (S + B) * sigma2)
+    )
+
+    term2 = (B**2 / sigma2) * np.log1p(
+        (sigma2 * S) /
+        (B * (B + sigma2))
+    )
+
+    return float(np.sqrt(max(2.0 * (term1 - term2), 0.0)))
+
+
+def compute_fom_yields(
+    predictions,
+    labels,
+    physics_weights,
+    cut,
+    luminosity
+):
+    selected = predictions > cut
+
+    signal_mask = selected & (labels == 1)
+    background_mask = selected & (labels == 0)
+
+    signal = luminosity * np.sum(
+        physics_weights[signal_mask]
+    )
+
+    background = luminosity * np.sum(
+        physics_weights[background_mask]
+    )
+
+    return float(signal), float(background)
+
+
+def scan_fom(
+    predictions,
+    labels,
+    physics_weights,
+    luminosity,
+    systematic,
+    cuts
+):
+    results = []
+
+    for cut in cuts:
+        S, B = compute_fom_yields(
+            predictions,
+            labels,
+            physics_weights,
+            cut,
+            luminosity
+        )
+
+        fom = compute_fom(S, B, systematic)
+
+        results.append([cut, S, B, fom])
+
+    return np.asarray(results, dtype=float)
+
 
 
 # --- Global evaluation (all events) ------------------------------------------
@@ -1560,6 +1679,25 @@ results = {
 #XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
 #XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
         "RUN_TAG"                 : RUN_TAG,
+        "RUN_TESTING": RUN_TESTING,
+        "N_VAL": N_VAL,
+        "N_TEST": N_TEST if RUN_TESTING else None,
+        "TEST_SIG_FILE": TEST_SIG_FILE if RUN_TESTING else None,
+        "TEST_BKG_FILE": TEST_BKG_FILE if RUN_TESTING else None,
+        "n_val_signal": int(np.sum(val_labels == 1)),
+        "n_val_background": int(np.sum(val_labels == 0)),
+        "n_test_signal": int(np.sum(test_labels == 1)) if RUN_TESTING else None,
+        "n_test_background": int(np.sum(test_labels == 0)) if RUN_TESTING else None,
+        "val_process_counts_full": val_process_counts_full,
+        "val_process_counts_selected": val_process_counts_selected,
+        "test_process_counts_full": (test_process_counts_full if RUN_TESTING else None),
+        "test_process_counts_selected": (test_process_counts_selected if RUN_TESTING else None),
+        "GENERATE_FOM": GENERATE_FOM,
+        "FOM_LUMINOSITY": FOM_LUMINOSITY,
+        "FOM_SYSTEMATIC": FOM_SYSTEMATIC,
+        "FOM_CUT_STEP": FOM_CUT_STEP,
+        "FOM_CUT_MIN" : FOM_CUT_MIN,
+        "FOM_CUT_MAX" : FOM_CUT_MAX
     },
     "circuit": {
         "circuit_number"     : circuit_number,
@@ -1590,10 +1728,21 @@ with open(hist_path, "w") as f:
                 f"{h['val_loss']:.6f},{h['val_auc']:.6f}\n")
 
 pred_path = os.path.join(output_dir, "val_predictions.csv")
+
 with open(pred_path, "w") as f:
-    f.write("label,weight,p\n")
-    for z, w, p in zip(val_labels, val_weights, val_p_final):
-        f.write(f"{int(z)},{w:.16g},{p:.16g}\n")
+    f.write("label,weight,physics_weight,process,p\n")
+
+    for z, w, w_phys, proc, p in zip(
+        val_labels,
+        val_weights,
+        val_physics_weights,
+        val_processes,
+        val_p_final
+    ):
+        f.write(
+            f"{int(z)},{w:.16g},{w_phys:.16g},"
+            f"{proc},{p:.16g}\n"
+        )
 
 print(f"  History      : {hist_path}")
 print(f"  Val preds    : {pred_path}")
@@ -1631,6 +1780,77 @@ if RUN_TESTING:
             )
 
     print(f"  Test preds: {test_pred_path}")
+
+
+
+# --- Figure of Merit evaluation ----------------------------------------------
+# columns:
+# 0 = cut
+# 1 = signal yield
+# 2 = background yield
+# 3 = FOM
+
+if GENERATE_FOM:
+
+    if not RUN_TESTING:
+        raise ValueError(
+            "GENERATE_FOM=True requires RUN_TESTING=True."
+        )
+
+    cuts = np.arange(
+        FOM_CUT_MIN,
+        FOM_CUT_MAX + FOM_CUT_STEP / 2,
+        FOM_CUT_STEP
+    )
+
+    test_fom_results = scan_fom(
+        test_predictions,
+        test_labels,
+        test_physics_weights,
+        FOM_LUMINOSITY,
+        FOM_SYSTEMATIC,
+        cuts
+    )
+
+    fom_dir = os.path.join(output_dir, "fom")
+    os.makedirs(fom_dir, exist_ok=True)
+
+    fom_csv_path = os.path.join(
+        fom_dir, "fom_testing.csv"
+    )
+
+    np.savetxt(
+        fom_csv_path,
+        test_fom_results,
+        delimiter=",",
+        header="cut,signal_yield,background_yield,fom",
+        comments=""
+    )
+
+    fom_summary = {
+        "dataset": "testing",
+        "n_test_events": int(len(test_labels)),
+        "n_test_signal": int(np.sum(test_labels == 1)),
+        "n_test_background": int(np.sum(test_labels == 0)),
+        "luminosity": FOM_LUMINOSITY,
+        "background_systematic": FOM_SYSTEMATIC,
+        "cut_min": FOM_CUT_MIN,
+        "cut_max": FOM_CUT_MAX,
+        "cut_step": FOM_CUT_STEP,
+        "n_cuts": int(len(cuts)),
+        "weighted_test_auc": float(test_auc),
+        "unweighted_test_auc": float(test_auc_unweighted)
+    }
+
+    fom_json_path = os.path.join(
+        fom_dir, "fom_results.json"
+    )
+
+    with open(fom_json_path, "w") as f:
+        json.dump(fom_summary, f, indent=2)
+
+    print(f"  Testing FOM curve saved: {fom_csv_path}")
+    print(f"  Testing FOM summary saved: {fom_json_path}")
 
 
 # --- Standalone classifier script --------------------------------------------
@@ -1822,7 +2042,11 @@ if GENERATE_PLOTS:
         # GENERATE_PLOTS = False, RUN_TESTING = False
         #   -> No plots generated.
 
-        plots_dir = generate_all_plots(output_dir, include_testing=RUN_TESTING)
+        plots_dir = generate_all_plots(
+            output_dir,
+            include_testing=RUN_TESTING and GENERATE_TEST_PLOTS,
+            include_fom=GENERATE_FOM and GENERATE_FOM_PLOTS
+        )
 
         print(f"  Plots saved to: {plots_dir}")
 
