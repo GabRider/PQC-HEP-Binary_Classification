@@ -166,6 +166,19 @@ GENERATE_FOM_PLOTS = True
 FOM_LUMINOSITY = 35866.0
 FOM_SYSTEMATIC = 0.20
 
+# Testing sample splitting factors (Option 5)
+FOM_TEST_SIGNAL_FACTOR = 2.0
+FOM_TEST_MAIN_BKG_FACTOR = 2.0
+FOM_TEST_SMALL_BKG_FACTOR = 1.0
+
+# Physics process prefixes
+FOM_MAIN_BKG_PREFIXES = ("Wjet", "ZJet", "TT_p")
+
+FOM_SMALL_BKG_PREFIXES = (
+    "DYJe", "TBar", "T_tc", "T_tW",
+    "WW", "WZ", "ZZ"
+)
+
 FOM_CUT_MIN = 0.0
 FOM_CUT_MAX = 1.0
 FOM_CUT_STEP = 0.002
@@ -1232,6 +1245,51 @@ def compute_fom(signal, background, systematic):
 
     return float(np.sqrt(max(2.0 * (term1 - term2), 0.0)))
 
+def apply_testing_split_factors(labels, physics_weights, processes):
+    """Apply process-dependent splitting factors to testing weights."""
+
+    labels = np.asarray(labels)
+    physics_weights = np.asarray(physics_weights, dtype=float)
+    processes = np.asarray(processes, dtype=str)
+
+    if not (
+        labels.shape == physics_weights.shape == processes.shape
+    ):
+        raise ValueError("Inconsistent testing array shapes.")
+
+    signal_mask = labels == 1
+    background_mask = labels == 0
+
+    main_bkg_mask = background_mask & np.array([
+        proc.startswith(FOM_MAIN_BKG_PREFIXES)
+        for proc in processes
+    ])
+
+    small_bkg_mask = background_mask & np.array([
+        proc.startswith(FOM_SMALL_BKG_PREFIXES)
+        for proc in processes
+    ])
+
+    unknown_mask = background_mask & ~(
+        main_bkg_mask | small_bkg_mask
+    )
+
+    if np.any(unknown_mask):
+        raise ValueError(
+            "Unknown background processes: "
+            f"{np.unique(processes[unknown_mask]).tolist()}"
+        )
+
+    factors = np.ones(len(labels), dtype=float)
+
+    factors[signal_mask] = FOM_TEST_SIGNAL_FACTOR
+    factors[main_bkg_mask] = FOM_TEST_MAIN_BKG_FACTOR
+    factors[small_bkg_mask] = FOM_TEST_SMALL_BKG_FACTOR
+
+    corrected_weights = physics_weights * factors
+
+    return corrected_weights
+
 
 def compute_fom_yields(
     predictions,
@@ -1695,6 +1753,9 @@ results = {
         "GENERATE_FOM": GENERATE_FOM,
         "FOM_LUMINOSITY": FOM_LUMINOSITY,
         "FOM_SYSTEMATIC": FOM_SYSTEMATIC,
+        "FOM_TEST_SIGNAL_FACTOR": FOM_TEST_SIGNAL_FACTOR,
+        "FOM_TEST_MAIN_BKG_FACTOR": FOM_TEST_MAIN_BKG_FACTOR,
+        "FOM_TEST_SMALL_BKG_FACTOR": FOM_TEST_SMALL_BKG_FACTOR,
         "FOM_CUT_STEP": FOM_CUT_STEP,
         "FOM_CUT_MIN" : FOM_CUT_MIN,
         "FOM_CUT_MAX" : FOM_CUT_MAX
@@ -1803,10 +1864,17 @@ if GENERATE_FOM:
         FOM_CUT_STEP
     )
 
+    # Correct testing weights for the original dataset splitting.
+    test_fom_weights = apply_testing_split_factors(
+        test_labels,
+        test_physics_weights,
+        test_processes
+    )
+
     test_fom_results = scan_fom(
         test_predictions,
         test_labels,
-        test_physics_weights,
+        test_fom_weights,
         FOM_LUMINOSITY,
         FOM_SYSTEMATIC,
         cuts
@@ -1834,6 +1902,13 @@ if GENERATE_FOM:
         "n_test_background": int(np.sum(test_labels == 0)),
         "luminosity": FOM_LUMINOSITY,
         "background_systematic": FOM_SYSTEMATIC,
+        "splitting_factors": {
+            "signal": FOM_TEST_SIGNAL_FACTOR,
+            "main_background": FOM_TEST_MAIN_BKG_FACTOR,
+            "small_background": FOM_TEST_SMALL_BKG_FACTOR
+        },
+        "main_background_prefixes": list(FOM_MAIN_BKG_PREFIXES),
+        "small_background_prefixes": list(FOM_SMALL_BKG_PREFIXES),
         "cut_min": FOM_CUT_MIN,
         "cut_max": FOM_CUT_MAX,
         "cut_step": FOM_CUT_STEP,

@@ -564,6 +564,211 @@ def plot_fom_vs_cut(fom_results, plots_dir):
     _save(fig, plots_dir, "fom_vs_cut")
 
 
+def compute_efficiencies(labels, probabilities, cuts):
+    """Compute unweighted signal and background efficiencies."""
+
+    signal_probs = probabilities[labels == 1]
+    background_probs = probabilities[labels == 0]
+
+    n_signal_total = len(signal_probs)
+    n_background_total = len(background_probs)
+
+    if n_signal_total == 0 or n_background_total == 0:
+        raise ValueError(
+            "Both signal and background are required."
+        )
+
+    # Sort scores to efficiently count events with p > cut.
+    signal_probs = np.sort(signal_probs)
+    background_probs = np.sort(background_probs)
+
+    n_signal_selected = (
+        n_signal_total
+        - np.searchsorted(signal_probs, cuts, side="right")
+    )
+
+    n_background_selected = (
+        n_background_total
+        - np.searchsorted(background_probs, cuts, side="right")
+    )
+
+    signal_efficiency = (
+        n_signal_selected / n_signal_total
+    )
+
+    background_efficiency = (
+        n_background_selected / n_background_total
+    )
+
+    return np.column_stack((
+        cuts,
+        n_signal_selected,
+        n_background_selected,
+        signal_efficiency,
+        background_efficiency
+    ))
+
+
+def plot_efficiency_vs_cut(efficiency_results, plots_dir):
+    """Plot unweighted signal and background efficiencies."""
+
+    cuts = efficiency_results[:, 0]
+    signal_efficiency = np.where(
+        efficiency_results[:, 3] > 0,
+        efficiency_results[:, 3],
+        np.nan
+    )
+
+    background_efficiency = np.where(
+        efficiency_results[:, 4] > 0,
+        efficiency_results[:, 4],
+        np.nan
+    )
+
+    fig, ax = plt.subplots(figsize=(8, 5))
+
+    ax.plot(
+        cuts,
+        signal_efficiency,
+        color="tab:blue",
+        linewidth=2,
+        label="Signal efficiency"
+    )
+
+    ax.plot(
+        cuts,
+        background_efficiency,
+        color="tab:orange",
+        linewidth=2,
+        label="Background efficiency"
+    )
+
+    ax.set_xlabel("PQC output cut")
+    ax.set_ylabel("Relative efficiency")
+    ax.set_title("Signal and Background Efficiencies - Testing")
+
+    ax.set_xlim(0, 1)
+    ax.set_yscale("log")
+    ax.set_ylim(top=1.1)
+
+    ax.grid(True, which="both", alpha=0.3)
+    ax.legend()
+
+    _save(fig, plots_dir, "efficiency_vs_cut")
+
+
+def plot_fom_and_efficiency(
+    fom_results,
+    efficiency_results,
+    plots_dir
+):
+    """Compare testing FOM and efficiencies versus cut."""
+
+    cuts = fom_results[:, 0]
+    fom = fom_results[:, 3]
+
+    signal_efficiency = np.where(
+        efficiency_results[:, 3] > 0,
+        efficiency_results[:, 3],
+        np.nan
+    )
+
+    background_efficiency = np.where(
+        efficiency_results[:, 4] > 0,
+        efficiency_results[:, 4],
+        np.nan
+    )
+
+    if not np.array_equal(cuts, efficiency_results[:, 0]):
+        raise ValueError("FOM and efficiency cuts do not match.")
+
+    fig, (ax1, ax2) = plt.subplots(
+        2, 1,
+        figsize=(9, 8),
+        sharex=True
+    )
+
+    # Upper panel: signal and background efficiencies.
+
+    ax1.plot(
+        cuts,
+        signal_efficiency,
+        color="tab:blue",
+        linewidth=2,
+        label="Signal efficiency"
+    )
+
+    ax1.plot(
+        cuts,
+        background_efficiency,
+        color="tab:orange",
+        linewidth=2,
+        label="Background efficiency"
+    )
+
+    ax1.set_ylabel("Relative efficiency")
+    ax1.set_yscale("log")
+    ax1.set_ylim(top=1.1)
+    ax1.legend()
+    ax1.grid(True, which="both", alpha=0.3)
+
+    # Lower panel: Figure of Merit.
+
+    ax2.plot(
+        cuts,
+        fom,
+        color="tab:purple",
+        linewidth=2,
+        label="Testing FOM"
+    )
+
+    ax2.set_xlabel("PQC output cut")
+    ax2.set_ylabel("Asimov significance")
+    ax2.set_xlim(0, 1)
+    ax2.legend()
+    ax2.grid(True, alpha=0.3)
+
+    # Mark the observed maximum FOM in both panels.
+
+    if np.any(np.isfinite(fom)):
+
+        valid_indices = np.flatnonzero(np.isfinite(fom))
+
+        max_index = valid_indices[
+            np.argmax(fom[valid_indices])
+        ]
+
+        max_cut = cuts[max_index]
+        max_fom = fom[max_index]
+
+        for ax in (ax1, ax2):
+            ax.axvline(
+                max_cut,
+                color="gray",
+                linestyle="--",
+                linewidth=1.5
+            )
+
+        ax2.scatter(
+            max_cut,
+            max_fom,
+            color="tab:purple",
+            zorder=5
+        )
+
+        ax2.annotate(
+            f"Max FOM = {max_fom:.4f}\nCut = {max_cut:.3f}",
+            xy=(max_cut, max_fom),
+            xytext=(-15, -25),
+            textcoords="offset points",
+            ha="right"
+        )
+
+    fig.suptitle("Figure of Merit and Efficiencies - Testing")
+
+    _save(fig, plots_dir, "fom_and_efficiency_vs_cut")
+
+
 # ============================================================
 # MAIN FUNCTION
 # ============================================================
@@ -710,6 +915,52 @@ def generate_all_plots(output_dir, include_testing=True, include_fom=False):
             fom_results,
             plots_dir
             )
+
+
+        # Compute unweighted testing efficiencies.
+
+        if not test_path.is_file():
+            raise FileNotFoundError(
+                "Testing predictions not found."
+            )
+
+        test_labels, _, test_probs = (
+            _read_predictions(test_path)
+        )
+
+        efficiency_results = compute_efficiencies(
+            test_labels,
+            test_probs,
+            fom_results[:, 0]
+        )
+
+        # Save efficiencies and selected event counts.
+
+        np.savetxt(
+            output_dir / "fom" / "efficiency_testing.csv",
+            efficiency_results,
+            delimiter=",",
+            header=(
+                "cut,n_signal_selected,n_background_selected,"
+                "signal_efficiency,background_efficiency"
+            ),
+            comments="",
+            fmt=["%.10g", "%d", "%d", "%.10g", "%.10g"]
+        )
+
+        # Generate efficiency plots.
+
+        plot_efficiency_vs_cut(
+            efficiency_results,
+            plots_dir
+        )
+
+        plot_fom_and_efficiency(
+            fom_results,
+            efficiency_results,
+            plots_dir
+        )
+
 
     print("  All diagnostic plots generated successfully.")
 
