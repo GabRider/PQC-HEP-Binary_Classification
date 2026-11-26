@@ -52,19 +52,14 @@ Thumbs.db
 .ipynb_checkpoints/
 
 # =============================================================================
-# Phase folders: keep the results of each phase, ignore the scan logs
+# Experiments (experiments/<name>/): keep the run folders, ignore the logs and the quick tests
 # =============================================================================
 logs_scan/
-phase*/logs/
-!phase*/results/*iter_batch*/
+experiments/*/logs/
+experiments/*/results/quick_tests*/
+!experiments/*/results/early_scans/*iter_batch*/
 
-
-
-# Grid alpha x b (phase 0): keep the run folders, but not the validation predictions
-!phase0/results/grid/*iter_batch*/
-phase0/results/grid/*/val_predictions.csv
-
-
-# Grids of other circuits (grid_c<circuit>_L<layers>): same rules as grid/
-!phase0/results/grid_c*/*iter_batch*/
-phase0/results/grid_c*/*/val_predictions.csv
+# Grids alpha x b (results/grid/c<circuit>_L<layers>/): keep the run folders, but not the
+# validation predictions (about 2.3 MB per run, 2.3 GB for the 14 grids)
+!experiments/*/results/grid/*/*iter_batch*/
+experiments/*/results/grid/*/*/val_predictions.csv

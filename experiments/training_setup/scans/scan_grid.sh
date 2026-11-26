@@ -1,0 +1,54 @@
+#!/bin/bash
+# Grid alpha x b (replaces the early scans of results/early_scans/ in the report).
+# Circuit 6, L = 1 by default (CIRCUIT and LAYERS), hybrid backend, z-score, 100,000 training and 100,000 validation events,
+# both balanced (50,000 S / 50,000 B), 50 epochs for every b, best epoch by validation loss.
+# 6 alphas x 4 batch sizes x 3 theta seeds = 72 runs, one after the other.
+# Run folders go to experiments/training_setup/results/grid/c<circuit>_L<layers>/ (e.g. c06_L1/)
+# and logs to experiments/training_setup/logs/grid/c<circuit>_L<layers>/.
+# If the grid stops halfway, restart it with only the missing values (see below).
+# Usage:             bash experiments/training_setup/scans/scan_grid.sh
+# Only some values:  ALPHAS="0.01 0.03" SEEDS="2" bash experiments/training_setup/scans/scan_grid.sh
+# Other circuit:     CIRCUIT=10 LAYERS=1 bash experiments/training_setup/scans/scan_grid.sh
+
+N_EVENTS=${N_EVENTS:-100000}
+N_ITER=${N_ITER:-50}
+ALPHAS=${ALPHAS:-"0.001 0.003 0.01 0.03 0.1 0.3"}
+BATCHES=${BATCHES:-"1000 10000 20000 50000"}
+SEEDS=${SEEDS:-"1 2 3"}
+
+CIRCUIT=${CIRCUIT:-6}
+LAYERS=${LAYERS:-1}
+
+HERE="$(cd "$(dirname "$0")" && pwd)"          # experiments/training_setup/scans/
+EXP="$(dirname "$HERE")"                       # experiments/training_setup/
+REPO="$(cd "$EXP/../.." && pwd)"               # repository root
+CODE="$REPO/Qiskit implementation"
+DATA="$REPO/data"
+
+DIR=grid/c$(printf %02d $CIRCUIT)_L${LAYERS}   # e.g. grid/c06_L1
+RUNS="$EXP/results/$DIR"
+LOGS="$EXP/logs/$DIR"
+mkdir -p "$RUNS" "$LOGS"
+cd "$RUNS"                                     # PQC_phase0.py writes its run folder in the current folder
+
+run() {
+    # $1 = alpha, $2 = batch size, $3 = theta seed
+    local A=$1 B=$2 S=$3
+    local NAME="b${B}_a${A}_s${S}"
+    echo "=== start $NAME  ($(date +%H:%M:%S)) ==="
+    python "$CODE/PQC_phase0.py" --circuits-file "$CODE/circuits_library_Qiskit.py" \
+        --circuit-number $CIRCUIT --n-layers $LAYERS --data-folder "$DATA" --backend hybrid \
+        --max-events $N_EVENTS --n-iter $N_ITER --batch-size $B --alpha $A --theta-seed $S \
+        --run-tag grid > "$LOGS/$NAME.txt" 2>&1 \
+        || echo "=== FAILED $NAME, see $LOGS/$NAME.txt ==="
+}
+
+echo "=== grid start ($(date +%H:%M:%S)) ==="
+for S in $SEEDS; do
+    for A in $ALPHAS; do
+        for B in $BATCHES; do
+            run $A $B $S
+        done
+    done
+done
+echo "=== grid finished ($(date +%H:%M:%S)) ==="
