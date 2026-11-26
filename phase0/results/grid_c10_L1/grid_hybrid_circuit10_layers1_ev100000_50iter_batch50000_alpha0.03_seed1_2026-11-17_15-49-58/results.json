@@ -1,0 +1,132 @@
+{
+  "run_info": {
+    "circuits_library": "circuits_library_Qiskit.py",
+    "signal_file": "train_sig.csv",
+    "background_file": "train_bkg.csv",
+    "data_folder": "data",
+    "timestamp": "2026-11-17_15-49-58",
+    "n_signal": 95581,
+    "n_background": 81010,
+    "n_events_loaded": 176591,
+    "n_events_used": 100000,
+    "max_events_limit": 100000,
+    "BALANCE_CLASSES": true,
+    "BALANCE_VAL": true,
+    "FEATURE_SCALING": "zscore",
+    "feature_mean": [
+      0.2379,
+      13.866287085677053,
+      0.004736679970035981,
+      418.5339421422948,
+      55.681550658893244,
+      2.97957,
+      377.50135834003066,
+      579.8804386003983,
+      0.4729,
+      222.27425504912284,
+      0.4622993168303346,
+      2.4449750290229533
+    ],
+    "feature_std": [
+      0.9712896529867577,
+      7.294316425347497,
+      1.0803069208832574,
+      151.5579049708434,
+      36.56067253835152,
+      1.4911648517517648,
+      180.00955182650404,
+      317.07523940384704,
+      0.7163418108698149,
+      195.99640688228789,
+      0.3642453791117014,
+      0.8623551984066408
+    ],
+    "EVENT_ORDER": "random",
+    "DATA_SHUFFLE_SEED": 1,
+    "RESHUFFLE_BETWEEN_PASSES": false,
+    "PASS_RESHUFFLE_SEED": null,
+    "N_ITER": 50,
+    "BATCH_SIZE_IS_FRACTION": true,
+    "BATCH_SIZE": 50000,
+    "N_BATCHES_PER_ITER": 2,
+    "ALPHA": 0.03,
+    "BETA1": 0.9,
+    "BETA2": 0.999,
+    "EPSILON": 1e-08,
+    "adam_formulation": "sklearn_AdamOptimizer_Kingma_Ba_2014",
+    "THETA_INIT_SEED": 1,
+    "GLOBAL_EVAL_CHECKPOINTS": [
+      50
+    ],
+    "GLOBAL_EVAL_STEP": null,
+    "BATCH_EVAL_CHECKPOINTS": [
+      50
+    ],
+    "BATCH_EVAL_STEP": null,
+    "USE_STATEVECTOR": true,
+    "SIMULATOR_METHOD": "automatic",
+    "Nm": 1000,
+    "SIM_SEED": null,
+    "IBM_BACKEND": null,
+    "SIM_BACKEND": "hybrid",
+    "RUN_TAG": "grid_hybrid"
+  },
+  "circuit": {
+    "circuit_number": 10,
+    "circuit_description": "Circuit 10: fixed RY on each qubit, then per layer [CZ ladder descending q3->q2->q1->q0 plus CZ(q3,q0), RY on each qubit]. 4 fixed parameters, 4 parameters per layer.",
+    "n_layers": 1,
+    "fixed_params": 4,
+    "layer_params": 4,
+    "total_params": 8
+  },
+  "output": {
+    "theta_final": [
+      -1.5189160757423845,
+      3.124105714755317,
+      -2.235811093110457,
+      3.0804419533606313,
+      -1.5535328487173665,
+      -0.48175412923812516,
+      2.0590161226314927,
+      -0.5705186522400614
+    ],
+    "best_epoch": {
+      "criterion": "min val_loss",
+      "epoch": 45,
+      "val_loss": 0.6365868543788408,
+      "val_auc": 0.6915427113411932,
+      "theta": [
+        -1.5453019746675731,
+        3.1291161947848645,
+        -2.235811093110145,
+        3.0837164232571217,
+        -1.523514718826873,
+        -0.48175412924547295,
+        2.05901612263012,
+        -0.5705186522343383
+      ]
+    },
+    "best_auc_epoch": {
+      "epoch": 37,
+      "val_auc": 0.6918547049013534
+    },
+    "theta_labels": [
+      "RY(q0) = -1.518916 rad",
+      "RY(q1) = 3.124106 rad",
+      "RY(q2) = -2.235811 rad",
+      "RY(q3) = 3.080442 rad",
+      "RY(q0) = -1.553533 rad",
+      "RY(q1) = -0.481754 rad",
+      "RY(q2) = 2.059016 rad",
+      "RY(q3) = -0.570519 rad"
+    ],
+    "global_eval_checkpoints": {
+      "start": 0.7757401361679909,
+      "50": 0.6335277932635366
+    },
+    "batch_eval_checkpoints": {
+      "start": 0.769333759608431,
+      "50": 0.638234968450542
+    }
+  }
+}

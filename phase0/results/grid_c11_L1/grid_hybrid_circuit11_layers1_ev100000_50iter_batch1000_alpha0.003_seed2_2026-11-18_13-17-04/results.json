@@ -1,0 +1,144 @@
+{
+  "run_info": {
+    "circuits_library": "circuits_library_Qiskit.py",
+    "signal_file": "train_sig.csv",
+    "background_file": "train_bkg.csv",
+    "data_folder": "data",
+    "timestamp": "2026-11-18_13-17-04",
+    "n_signal": 95581,
+    "n_background": 81010,
+    "n_events_loaded": 176591,
+    "n_events_used": 100000,
+    "max_events_limit": 100000,
+    "BALANCE_CLASSES": true,
+    "BALANCE_VAL": true,
+    "FEATURE_SCALING": "zscore",
+    "feature_mean": [
+      0.2379,
+      13.866287085677053,
+      0.004736679970035981,
+      418.5339421422948,
+      55.681550658893244,
+      2.97957,
+      377.50135834003066,
+      579.8804386003983,
+      0.4729,
+      222.27425504912284,
+      0.4622993168303346,
+      2.4449750290229533
+    ],
+    "feature_std": [
+      0.9712896529867577,
+      7.294316425347497,
+      1.0803069208832574,
+      151.5579049708434,
+      36.56067253835152,
+      1.4911648517517648,
+      180.00955182650404,
+      317.07523940384704,
+      0.7163418108698149,
+      195.99640688228789,
+      0.3642453791117014,
+      0.8623551984066408
+    ],
+    "EVENT_ORDER": "random",
+    "DATA_SHUFFLE_SEED": 1,
+    "RESHUFFLE_BETWEEN_PASSES": false,
+    "PASS_RESHUFFLE_SEED": null,
+    "N_ITER": 50,
+    "BATCH_SIZE_IS_FRACTION": true,
+    "BATCH_SIZE": 1000,
+    "N_BATCHES_PER_ITER": 100,
+    "ALPHA": 0.003,
+    "BETA1": 0.9,
+    "BETA2": 0.999,
+    "EPSILON": 1e-08,
+    "adam_formulation": "sklearn_AdamOptimizer_Kingma_Ba_2014",
+    "THETA_INIT_SEED": 2,
+    "GLOBAL_EVAL_CHECKPOINTS": [
+      50
+    ],
+    "GLOBAL_EVAL_STEP": null,
+    "BATCH_EVAL_CHECKPOINTS": [
+      50
+    ],
+    "BATCH_EVAL_STEP": null,
+    "USE_STATEVECTOR": true,
+    "SIMULATOR_METHOD": "automatic",
+    "Nm": 1000,
+    "SIM_SEED": null,
+    "IBM_BACKEND": null,
+    "SIM_BACKEND": "hybrid",
+    "RUN_TAG": "grid_hybrid"
+  },
+  "circuit": {
+    "circuit_number": 11,
+    "circuit_description": "Circuit 11: RY-RZ on all qubits, parallel CNOT(q1->q0) and CNOT(q3->q2), RY-RZ on q1 and q2, CNOT(q2->q1). 12 parameters per layer.",
+    "n_layers": 1,
+    "fixed_params": 0,
+    "layer_params": 12,
+    "total_params": 12
+  },
+  "output": {
+    "theta_final": [
+      -3.1898893800653854,
+      -1.266117486844835,
+      0.21488767823625896,
+      -2.5640677562110934,
+      0.6289501540578017,
+      1.4360881439456756,
+      -1.960975390356845,
+      -2.7950961744208147,
+      -1.4139091612644394,
+      0.989180805941971,
+      0.3912266978828721,
+      -2.198723645795171
+    ],
+    "best_epoch": {
+      "criterion": "min val_loss",
+      "epoch": 50,
+      "val_loss": 0.6783715482358607,
+      "val_auc": 0.615787077139349,
+      "theta": [
+        -3.1898893800653854,
+        -1.266117486844835,
+        0.21488767823625896,
+        -2.5640677562110934,
+        0.6289501540578017,
+        1.4360881439456756,
+        -1.960975390356845,
+        -2.7950961744208147,
+        -1.4139091612644394,
+        0.989180805941971,
+        0.3912266978828721,
+        -2.198723645795171
+      ]
+    },
+    "best_auc_epoch": {
+      "epoch": 50,
+      "val_auc": 0.615787077139349
+    },
+    "theta_labels": [
+      "RY(q0) = -3.189889 rad",
+      "RZ(q0) = -1.266117 rad",
+      "RY(q1) = 0.214888 rad",
+      "RZ(q1) = -2.564068 rad",
+      "RY(q2) = 0.628950 rad",
+      "RZ(q2) = 1.436088 rad",
+      "RY(q3) = -1.960975 rad",
+      "RZ(q3) = -2.795096 rad",
+      "RY(q1) = -1.413909 rad",
+      "RZ(q1) = 0.989181 rad",
+      "RY(q2) = 0.391227 rad",
+      "RZ(q2) = -2.198724 rad"
+    ],
+    "global_eval_checkpoints": {
+      "start": 0.7860850375027455,
+      "50": 0.6774482395346823
+    },
+    "batch_eval_checkpoints": {
+      "start": 0.7899952683240551,
+      "50": 0.6931527740146511
+    }
+  }
+}

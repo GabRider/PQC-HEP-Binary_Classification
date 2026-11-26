@@ -1,0 +1,141 @@
+{
+  "run_info": {
+    "circuits_library": "circuits_library_Qiskit.py",
+    "signal_file": "train_sig.csv",
+    "background_file": "train_bkg.csv",
+    "data_folder": "data",
+    "timestamp": "2026-11-17_17-19-55",
+    "n_signal": 95581,
+    "n_background": 81010,
+    "n_events_loaded": 176591,
+    "n_events_used": 100000,
+    "max_events_limit": 100000,
+    "BALANCE_CLASSES": true,
+    "BALANCE_VAL": true,
+    "FEATURE_SCALING": "zscore",
+    "feature_mean": [
+      0.2379,
+      13.866287085677053,
+      0.004736679970035981,
+      418.5339421422948,
+      55.681550658893244,
+      2.97957,
+      377.50135834003066,
+      579.8804386003983,
+      0.4729,
+      222.27425504912284,
+      0.4622993168303346,
+      2.4449750290229533
+    ],
+    "feature_std": [
+      0.9712896529867577,
+      7.294316425347497,
+      1.0803069208832574,
+      151.5579049708434,
+      36.56067253835152,
+      1.4911648517517648,
+      180.00955182650404,
+      317.07523940384704,
+      0.7163418108698149,
+      195.99640688228789,
+      0.3642453791117014,
+      0.8623551984066408
+    ],
+    "EVENT_ORDER": "random",
+    "DATA_SHUFFLE_SEED": 1,
+    "RESHUFFLE_BETWEEN_PASSES": false,
+    "PASS_RESHUFFLE_SEED": null,
+    "N_ITER": 50,
+    "BATCH_SIZE_IS_FRACTION": true,
+    "BATCH_SIZE": 10000,
+    "N_BATCHES_PER_ITER": 10,
+    "ALPHA": 0.3,
+    "BETA1": 0.9,
+    "BETA2": 0.999,
+    "EPSILON": 1e-08,
+    "adam_formulation": "sklearn_AdamOptimizer_Kingma_Ba_2014",
+    "THETA_INIT_SEED": 2,
+    "GLOBAL_EVAL_CHECKPOINTS": [
+      50
+    ],
+    "GLOBAL_EVAL_STEP": null,
+    "BATCH_EVAL_CHECKPOINTS": [
+      50
+    ],
+    "BATCH_EVAL_STEP": null,
+    "USE_STATEVECTOR": true,
+    "SIMULATOR_METHOD": "automatic",
+    "Nm": 1000,
+    "SIM_SEED": null,
+    "IBM_BACKEND": null,
+    "SIM_BACKEND": "hybrid",
+    "RUN_TAG": "grid_hybrid"
+  },
+  "circuit": {
+    "circuit_number": 4,
+    "circuit_description": "Circuit 4: RX-RZ on each qubit, controlled-RX ladder descending q3->q2->q1->q0. 11 parameters per layer.",
+    "n_layers": 1,
+    "fixed_params": 0,
+    "layer_params": 11,
+    "total_params": 11
+  },
+  "output": {
+    "theta_final": [
+      -3.0727237846515485,
+      -0.7360216007665381,
+      0.11948415398174014,
+      -3.010977718758129,
+      0.5944862133641908,
+      3.294254138024227,
+      -0.2626086780906616,
+      -2.7950961783594246,
+      -2.7350650265674927,
+      1.43269262595526,
+      3.1060569299754897
+    ],
+    "best_epoch": {
+      "criterion": "min val_loss",
+      "epoch": 17,
+      "val_loss": 0.6450353997540881,
+      "val_auc": 0.6811206490611388,
+      "theta": [
+        -3.06040094298694,
+        -0.6903303230956463,
+        0.11584250551425967,
+        -3.006668249491002,
+        0.5896040291172236,
+        3.2754259411142512,
+        -0.2663479717115462,
+        -2.795096175415478,
+        -2.7233542727004934,
+        1.4381979938790088,
+        3.1052340231574163
+      ]
+    },
+    "best_auc_epoch": {
+      "epoch": 2,
+      "val_auc": 0.6861797555772593
+    },
+    "theta_labels": [
+      "RX(q0) = -3.072724 rad",
+      "RZ(q0) = -0.736022 rad",
+      "RX(q1) = 0.119484 rad",
+      "RZ(q1) = -3.010978 rad",
+      "RX(q2) = 0.594486 rad",
+      "RZ(q2) = 3.294254 rad",
+      "RX(q3) = -0.262609 rad",
+      "RZ(q3) = -2.795096 rad",
+      "CTRL-RX(ctrl=q3, tgt=q2) = -2.735065 rad",
+      "CTRL-RX(ctrl=q2, tgt=q1) = 1.432693 rad",
+      "CTRL-RX(ctrl=q1, tgt=q0) = 3.106057 rad"
+    ],
+    "global_eval_checkpoints": {
+      "start": 0.6975581745469055,
+      "50": 0.6443563463793371
+    },
+    "batch_eval_checkpoints": {
+      "start": 0.688251718337826,
+      "50": 0.6536761287617068
+    }
+  }
+}

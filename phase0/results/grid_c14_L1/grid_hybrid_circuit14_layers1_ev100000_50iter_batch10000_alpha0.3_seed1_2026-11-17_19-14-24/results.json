@@ -1,0 +1,156 @@
+{
+  "run_info": {
+    "circuits_library": "circuits_library_Qiskit.py",
+    "signal_file": "train_sig.csv",
+    "background_file": "train_bkg.csv",
+    "data_folder": "data",
+    "timestamp": "2026-11-17_19-14-24",
+    "n_signal": 95581,
+    "n_background": 81010,
+    "n_events_loaded": 176591,
+    "n_events_used": 100000,
+    "max_events_limit": 100000,
+    "BALANCE_CLASSES": true,
+    "BALANCE_VAL": true,
+    "FEATURE_SCALING": "zscore",
+    "feature_mean": [
+      0.2379,
+      13.866287085677053,
+      0.004736679970035981,
+      418.5339421422948,
+      55.681550658893244,
+      2.97957,
+      377.50135834003066,
+      579.8804386003983,
+      0.4729,
+      222.27425504912284,
+      0.4622993168303346,
+      2.4449750290229533
+    ],
+    "feature_std": [
+      0.9712896529867577,
+      7.294316425347497,
+      1.0803069208832574,
+      151.5579049708434,
+      36.56067253835152,
+      1.4911648517517648,
+      180.00955182650404,
+      317.07523940384704,
+      0.7163418108698149,
+      195.99640688228789,
+      0.3642453791117014,
+      0.8623551984066408
+    ],
+    "EVENT_ORDER": "random",
+    "DATA_SHUFFLE_SEED": 1,
+    "RESHUFFLE_BETWEEN_PASSES": false,
+    "PASS_RESHUFFLE_SEED": null,
+    "N_ITER": 50,
+    "BATCH_SIZE_IS_FRACTION": true,
+    "BATCH_SIZE": 10000,
+    "N_BATCHES_PER_ITER": 10,
+    "ALPHA": 0.3,
+    "BETA1": 0.9,
+    "BETA2": 0.999,
+    "EPSILON": 1e-08,
+    "adam_formulation": "sklearn_AdamOptimizer_Kingma_Ba_2014",
+    "THETA_INIT_SEED": 1,
+    "GLOBAL_EVAL_CHECKPOINTS": [
+      50
+    ],
+    "GLOBAL_EVAL_STEP": null,
+    "BATCH_EVAL_CHECKPOINTS": [
+      50
+    ],
+    "BATCH_EVAL_STEP": null,
+    "USE_STATEVECTOR": true,
+    "SIMULATOR_METHOD": "automatic",
+    "Nm": 1000,
+    "SIM_SEED": null,
+    "IBM_BACKEND": null,
+    "SIM_BACKEND": "hybrid",
+    "RUN_TAG": "grid_hybrid"
+  },
+  "circuit": {
+    "circuit_number": 14,
+    "circuit_description": "Circuit 14: RY on all qubits, controlled-RX descending ring, RY on all qubits, controlled-RX ascending ring. 16 parameters per layer.",
+    "n_layers": 1,
+    "fixed_params": 0,
+    "layer_params": 16,
+    "total_params": 16
+  },
+  "output": {
+    "theta_final": [
+      0.03906393983266705,
+      1.6902061294769695,
+      -1.4319487417826482,
+      3.3477767311504554,
+      -1.1214669021540886,
+      -0.19777358239513937,
+      0.24022900830400046,
+      -2.9192482191925624,
+      -1.1255213927019243,
+      -4.859847434705618,
+      1.382257323567945,
+      -1.7905925331779853,
+      0.353741241120976,
+      3.195722408905059,
+      -1.064413323195817,
+      -0.292181377641988
+    ],
+    "best_epoch": {
+      "criterion": "min val_loss",
+      "epoch": 9,
+      "val_loss": 0.6173135034880565,
+      "val_auc": 0.7214533138917605,
+      "theta": [
+        0.009782378636550132,
+        1.6373999926106164,
+        -2.34290457162943,
+        3.0882238530442088,
+        -1.0082532513334632,
+        -0.04660550573363239,
+        0.108952331481879,
+        -2.9851771499081545,
+        -1.0727617435059118,
+        -4.794630430665769,
+        1.369365658354731,
+        -1.550190088728947,
+        0.09307080401596024,
+        3.3458605494423534,
+        -1.091992491466255,
+        -0.29218137745338146
+      ]
+    },
+    "best_auc_epoch": {
+      "epoch": 30,
+      "val_auc": 0.721665286486922
+    },
+    "theta_labels": [
+      "RY(q0) = 0.039064 rad",
+      "RY(q1) = 1.690206 rad",
+      "RY(q2) = -1.431949 rad",
+      "RY(q3) = 3.347777 rad",
+      "CTRL-RX(ctrl=q3, tgt=q0) = -1.121467 rad",
+      "CTRL-RX(ctrl=q2, tgt=q3) = -0.197774 rad",
+      "CTRL-RX(ctrl=q1, tgt=q2) = 0.240229 rad",
+      "CTRL-RX(ctrl=q0, tgt=q1) = -2.919248 rad",
+      "RY(q0) = -1.125521 rad",
+      "RY(q1) = -4.859847 rad",
+      "RY(q2) = 1.382257 rad",
+      "RY(q3) = -1.790593 rad",
+      "CTRL-RX(ctrl=q3, tgt=q2) = 0.353741 rad",
+      "CTRL-RX(ctrl=q0, tgt=q3) = 3.195722 rad",
+      "CTRL-RX(ctrl=q1, tgt=q0) = -1.064413 rad",
+      "CTRL-RX(ctrl=q2, tgt=q1) = -0.292181 rad"
+    ],
+    "global_eval_checkpoints": {
+      "start": 0.7295134916475758,
+      "50": 0.6156491356295499
+    },
+    "batch_eval_checkpoints": {
+      "start": 0.711395191708401,
+      "50": 0.6257419327062568
+    }
+  }
+}

@@ -1,11 +1,11 @@
 """
-plot_grid.py - figures of the alpha x b grid (circuit 6, 100,000 events, 3 theta seeds).
+plot_grid.py - figures of the alpha x b grid (circuit 6 by default, or the circuit given as argument; 100,000 events, 3 theta seeds).
 
 Reads grid_configs.csv (written by grid_summary.py) and the history.csv files of the run
 folders in phase0/results/grid/, and saves the figures (PDF for LaTeX, PNG for slides and
 e-mails) in phase0/figures/grid/.
 
-Usage (from anywhere):  python phase0/analysis/plot_grid.py
+Usage (from anywhere):  python phase0/analysis/plot_grid.py [circuit layers], e.g. 2 1
 Run grid_summary.py first.
 """
 
@@ -14,11 +14,22 @@ from pathlib import Path
 import numpy as np
 import matplotlib.pyplot as plt
 from matplotlib.colors import LinearSegmentedColormap
+import sys
 
 # --- Paths ---------------------------------------------------------------------------
 HERE = Path(__file__).parent                          # phase0/analysis/
-RUNS = HERE.parent / "results" / "grid"               # the 72 run folders
-OUT  = HERE.parent / "figures" / "grid"               # tables (input) and figures (output)
+CIRCUIT = int(sys.argv[1]) if len(sys.argv) > 1 else 6
+LAYERS  = int(sys.argv[2]) if len(sys.argv) > 2 else 1
+NAME = "grid" if (CIRCUIT, LAYERS) == (6, 1) else f"grid_c{CIRCUIT}_L{LAYERS}"
+RUNS = HERE.parent / "results" / NAME                 # the 72 run folders
+OUT  = HERE.parent / "figures" / NAME                 # tables (input) and figures (output)
+N_SHIFTED = {(6, 1): 81, (2, 1): 17, (4, 1): 29, (5, 1): 81, (7, 1): 45, (8, 1): 45,
+             (10, 1): 17, (11, 1): 25, (12, 1): 25, (13, 1): 49, (14, 1): 49,
+             (15, 1): 17, (17, 1): 29, (19, 1): 33}[(CIRCUIT, LAYERS)]
+
+# display scales chosen per circuit (G1 colour range, G2 y-axis, G4 loss cut)
+S = {(6, 1): dict(vmin=0.606, vmax=0.630, g2=(0.60, 0.70), cut=0.612, g4x=(1.5e8, 5.5e8), alt=3.9e8),
+     (2, 1): dict(vmin=0.671, vmax=0.700, g2=(0.665, 0.73), cut=0.684, g4x=(3e6, 1.2e8), alt=0)}.get((CIRCUIT, LAYERS))
 
 # --- Grid values and colours ---------------------------------------------------------
 ALPHAS  = [0.001, 0.003, 0.01, 0.03, 0.1, 0.3]
@@ -66,10 +77,21 @@ def read_val_loss(alpha, batch, seed):
     with open(folder / "history.csv") as f:
         return np.array([float(h["val_loss"]) for h in csv.DictReader(f)])
 
+
+# automatic display scales for a circuit that is not in S yet (from the best mean val loss)
+if S is None:
+    best = min(float(r["val_loss_mean"]) for r in configs.values())
+    vmin = np.floor(best * 1000) / 1000
+    near = [float(r["evals_to_best_mean"]) for r in configs.values()
+            if float(r["val_loss_mean"]) <= best + 0.006]
+    S = dict(vmin=vmin, vmax=vmin + 0.025, g2=(vmin - 0.005, vmin + 0.10),
+             cut=best + 0.006, g4x=(min(near) / 2, max(near) * 2), alt=0)
+    print("automatic scales:", S)
+
 # =====================================================================================
 # G1 - heatmap of the mean validation loss
 # =====================================================================================
-VMIN, VMAX = 0.606, 0.630
+VMIN, VMAX = S["vmin"], S["vmax"]
 blues = LinearSegmentedColormap.from_list(
     "blues", ["#0d366b", "#1c5cab", "#3987e5", "#86b6ef", "#cde2fb"])
 
@@ -96,7 +118,7 @@ for s in ax.spines.values():
 cbar = fig.colorbar(im, ax=ax, extend="max")
 cbar.set_label("validation loss at the best epoch (mean of 3 seeds)")
 cbar.outline.set_visible(False)
-ax.set_title("Validation loss, circuit 6, 100k events, 50 epochs", fontsize=11)
+ax.set_title(f"Validation loss, circuit {CIRCUIT}, 100k events, 50 epochs", fontsize=11)
 save(fig, "G1_heatmap_val_loss")
 
 # =====================================================================================
@@ -111,7 +133,7 @@ for ax, b in zip(axes.flat, BATCHES):
                         color=colour, alpha=0.18, linewidth=0)
         ax.plot(epochs, curves.mean(axis=0), color=colour, linewidth=2, label=f"α = {a}")
     ax.set_title(f"{b_label(b)}  ({100000 // b} steps per epoch)", fontsize=10)
-    ax.set_ylim(0.60, 0.70)
+    ax.set_ylim(*S["g2"])
     light_grid(ax)
 for ax in axes[1, :]:
     ax.set_xlabel("epoch")
@@ -145,9 +167,35 @@ ax.legend(fontsize=8, frameon=False)
 save(fig, "G3_val_loss_vs_budget")
 
 # =====================================================================================
+# G3bis - same as G3, but one point per run (colour = theta seed, marker = batch size)
+# =====================================================================================
+SEED_COLOURS = {1: "#7b3fbf", 2: "#d1495b", 3: "#00798c"}
+with open(OUT / "grid_runs.csv") as f:
+    runs = list(csv.DictReader(f))
+
+fig, ax = plt.subplots(figsize=(6.5, 4.3))
+for r in runs:
+    marker = BATCH_MARKERS[BATCHES.index(int(r["batch"]))]
+    ax.plot(float(r["budget_rad"]), float(r["val_loss_best"]), marker, markersize=6,
+            color=SEED_COLOURS[int(r["seed"])], markeredgecolor="white", markeredgewidth=0.6)
+ax.axvline(np.pi, color="#9a9993", linewidth=1)
+ax.set_xscale("log")
+ax.set_xlabel("α × number of steps in 50 epochs (rad)")
+ax.set_ylabel("validation loss at the best epoch (one point per run)")
+light_grid(ax)
+handles = [plt.Line2D([], [], linestyle="", marker="o", color=c, markersize=7, label=f"seed {s}")
+           for s, c in SEED_COLOURS.items()]
+handles += [plt.Line2D([], [], linestyle="", marker=m, color="#9a9993", markersize=7, label=b_label(b))
+            for b, m in zip(BATCHES, BATCH_MARKERS)]
+ax.legend(handles=handles, fontsize=8, frameon=False, ncol=2)
+ax.text(np.pi * 1.1, ax.get_ylim()[1] - 0.04 * (ax.get_ylim()[1] - ax.get_ylim()[0]),
+        "π rad", fontsize=8, color=MUTED)
+save(fig, "G3bis_val_loss_vs_budget_per_seed")
+
+# =====================================================================================
 # G4 - cost to reach the best epoch against validation loss (configurations near the best)
 # =====================================================================================
-LOSS_CUT = 0.612
+LOSS_CUT = S["cut"]
 points = []
 for b, colour, marker in zip(BATCHES, BATCH_COLOURS, BATCH_MARKERS):
     for a in ALPHAS:
@@ -162,7 +210,7 @@ right_side = True
 for x, y, a, b, colour, marker, converged in sorted(points, key=lambda p: p[1]):
     ax.plot(x, y, marker, markersize=8, color=colour,
             markerfacecolor=colour if converged else "white", markeredgewidth=1.5)
-    if x > 3.9e8:                                   # the pile of runs still improving at epoch 50
+    if x > S["alt"]:                                   ## crowded points: labels alternate left and right
         right_side = not right_side
         offset, ha = ((7, 0), "left") if right_side else ((-7, 0), "right")
     else:
@@ -170,8 +218,8 @@ for x, y, a, b, colour, marker, converged in sorted(points, key=lambda p: p[1]):
     ax.annotate(f"α = {a}, {b_label(b)}", (x, y), xytext=offset, textcoords="offset points",
                 fontsize=7, color=MUTED, ha=ha, va="center")
 ax.set_xscale("log")
-ax.set_xlim(1.5e8, 5.5e8)
-ax.set_xlabel("circuit evaluations up to the best epoch (81 × 100 000 × best epoch)")
+ax.set_xlim(*S["g4x"])
+ax.set_xlabel(f"circuit evaluations up to the best epoch ({N_SHIFTED} × 100 000 × best epoch)")
 ax.set_ylabel("validation loss at the best epoch (mean of 3 seeds)")
 light_grid(ax)
 handles = [plt.Line2D([], [], linestyle="", marker=m, color=c, markersize=8, label=b_label(b))

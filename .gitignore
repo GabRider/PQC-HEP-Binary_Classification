@@ -63,3 +63,8 @@ phase*/logs/
 # Grid alpha x b (phase 0): keep the run folders, but not the validation predictions
 !phase0/results/grid/*iter_batch*/
 phase0/results/grid/*/val_predictions.csv
+
+
+# Grids of other circuits (grid_c<circuit>_L<layers>): same rules as grid/
+!phase0/results/grid_c*/*iter_batch*/
+phase0/results/grid_c*/*/val_predictions.csv

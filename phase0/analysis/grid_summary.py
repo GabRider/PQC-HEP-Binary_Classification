@@ -14,16 +14,22 @@ import json
 import csv
 from pathlib import Path
 import numpy as np
+import sys
 
 # --- Paths ---------------------------------------------------------------------------
 HERE = Path(__file__).parent                          # phase0/analysis/
-RUNS = HERE.parent / "results" / "grid"               # the 72 run folders
-OUT  = HERE.parent / "figures" / "grid"               # tables and figures of the grid
+CIRCUIT = int(sys.argv[1]) if len(sys.argv) > 1 else 6
+LAYERS  = int(sys.argv[2]) if len(sys.argv) > 2 else 1
+NAME = "grid" if (CIRCUIT, LAYERS) == (6, 1) else f"grid_c{CIRCUIT}_L{LAYERS}"
+RUNS = HERE.parent / "results" / NAME                 # the 72 run folders
+OUT  = HERE.parent / "figures" / NAME                 # tables and figures of the grid
 OUT.mkdir(parents=True, exist_ok=True)
 
-# Circuit evaluations per event and per step for circuit 6: 1 at the current theta,
-# 2 for each of the 16 single-qubit rotations, 4 for each of the 12 CRX gates.
-N_SHIFTED = 81
+
+# circuit evaluations per event for one gradient: 1 + 2 x (single rotations) + 4 x (controlled rotations)
+N_SHIFTED = {(6, 1): 81, (2, 1): 17, (4, 1): 29, (5, 1): 81, (7, 1): 45, (8, 1): 45,
+             (10, 1): 17, (11, 1): 25, (12, 1): 25, (13, 1): 49, (14, 1): 49,
+             (15, 1): 17, (17, 1): 29, (19, 1): 33}[(CIRCUIT, LAYERS)]
 
 # --- One line per run ----------------------------------------------------------------
 rows = []
