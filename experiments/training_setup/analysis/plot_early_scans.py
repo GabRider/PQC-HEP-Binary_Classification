@@ -2,7 +2,7 @@
 plot_early_scans.py - figures of the early scans on circuit 6 (learning-rate scan, batch-size scan,
 standardisation, 1,000 and 10,000 events), made before the alpha x b grid.
 
-Reads the history.csv and val_predictions.csv files written by PQC_phase0.py in the run
+Reads the history.csv and val_predictions.csv files written by PQC_train.py in the run
 folders of experiments/training_setup/results/early_scans/, and saves the figures (PDF for LaTeX,
 PNG for slides and e-mails) in experiments/training_setup/figures/early_scans/.
 

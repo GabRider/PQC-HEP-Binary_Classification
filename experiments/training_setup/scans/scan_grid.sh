@@ -29,14 +29,14 @@ DIR=grid/c$(printf %02d $CIRCUIT)_L${LAYERS}   # e.g. grid/c06_L1
 RUNS="$EXP/results/$DIR"
 LOGS="$EXP/logs/$DIR"
 mkdir -p "$RUNS" "$LOGS"
-cd "$RUNS"                                     # PQC_phase0.py writes its run folder in the current folder
+cd "$RUNS"                                     # PQC_train.py writes its run folder in the current folder
 
 run() {
     # $1 = alpha, $2 = batch size, $3 = theta seed
     local A=$1 B=$2 S=$3
     local NAME="b${B}_a${A}_s${S}"
     echo "=== start $NAME  ($(date +%H:%M:%S)) ==="
-    python "$CODE/PQC_phase0.py" --circuits-file "$CODE/circuits_library_Qiskit.py" \
+    python "$CODE/PQC_train.py" --circuits-file "$CODE/circuits_library_Qiskit.py" \
         --circuit-number $CIRCUIT --n-layers $LAYERS --data-folder "$DATA" --backend hybrid \
         --max-events $N_EVENTS --n-iter $N_ITER --batch-size $B --alpha $A --theta-seed $S \
         --run-tag grid > "$LOGS/$NAME.txt" 2>&1 \

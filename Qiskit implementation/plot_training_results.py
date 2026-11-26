@@ -1,6 +1,6 @@
 
 """
-Automatic diagnostic plots for PQC_phase0.py.
+Automatic diagnostic plots for PQC_train.py.
 
 Generates:
     1. Weighted ROC curves: training vs validation

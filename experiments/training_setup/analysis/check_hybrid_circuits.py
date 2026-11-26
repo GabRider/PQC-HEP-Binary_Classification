@@ -1,7 +1,7 @@
 """
 check_hybrid_circuits.py
 
-Checks that the 'hybrid' backend of PQC_phase0.py computes the same probabilities as
+Checks that the 'hybrid' backend of PQC_train.py computes the same probabilities as
 the 'qiskit' backend for every circuit of the library (the 13 validation runs only
 use circuit 6). No training: for each circuit and number of layers, with real events
 and several random theta values, p = P(qubit 0 = 1) is computed in both ways:
@@ -47,7 +47,7 @@ args = parser.parse_args()
 N_QUBITS, N_DIM, N_FEAT = 4, 16, 12
 Q0_ONE_IDX = np.array([k for k in range(N_DIM) if k % 2 == 1])   # basis states with qubit 0 = 1
 
-# --- Circuit library (loaded the same way as in PQC_phase0.py) ---------------
+# --- Circuit library (loaded the same way as in PQC_train.py) ---------------
 spec = importlib.util.spec_from_file_location("circuits_library", CIRCUITS_FILE)
 clib = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(clib)

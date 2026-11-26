@@ -2,7 +2,7 @@
 
 Tuning of the classical part of the training before comparing circuits: feature
 standardisation, validation sample, learning rate α, batch size b, hybrid backend, and the
-α × b grids. The training code lives in `Qiskit implementation/PQC_phase0.py`; this folder
+α × b grids. The training code lives in `Qiskit implementation/PQC_train.py`; this folder
 contains the scans, the run results, the analysis scripts and the figures.
 
 ```
@@ -20,7 +20,7 @@ training_setup/
 └── logs/            one log per run, same subfolders (not tracked by git)
 ```
 
-## Training script: `Qiskit implementation/PQC_phase0.py`
+## Training script: `Qiskit implementation/PQC_train.py`
 
 Based on `PQC_HEP_training_file_Qiskit.py`, with:
 
@@ -59,7 +59,7 @@ with the hybrid backend to validate it.
 | Hybrid backend check | `scan_hybrid_check.sh` | the 13 runs above, plus a full-batch run (500 epochs) |
 
 These runs used the settings of October 2026 (2,000 validation events, unbalanced validation).
-Running the scripts again with the current `PQC_phase0.py` would not give exactly the same results.
+Running the scripts again with the current `PQC_train.py` would not give exactly the same results.
 Figures: `python experiments/training_setup/analysis/plot_early_scans.py`.
 
 ## α × b grids (`results/grid/`)

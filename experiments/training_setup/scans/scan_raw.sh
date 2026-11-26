@@ -17,11 +17,11 @@ DATA="$REPO/data"
 RUNS="$EXP/results/early_scans"                # run folders
 LOGS="$EXP/logs/early_scans"                   # log files
 mkdir -p "$RUNS" "$LOGS"
-cd "$RUNS"                                     # PQC_phase0.py writes its run folder in the current folder
+cd "$RUNS"                                     # PQC_train.py writes its run folder in the current folder
 
 for ALPHA in $ALPHAS; do
     echo "=== start raw, alpha = $ALPHA  ($(date +%H:%M)) ==="
-    python "$CODE/PQC_phase0.py" --circuits-file "$CODE/circuits_library_Qiskit.py" \
+    python "$CODE/PQC_train.py" --circuits-file "$CODE/circuits_library_Qiskit.py" \
         --circuit-number 6 --n-layers 1 --data-folder "$DATA" \
         --max-events $N_EVENTS --n-iter $N_ITER --batch-size $BATCH --alpha $ALPHA \
         --scaling none \

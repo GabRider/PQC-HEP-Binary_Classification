@@ -16,13 +16,13 @@ DATA="$REPO/data"
 RUNS="$EXP/results/early_scans"                # run folders
 LOGS="$EXP/logs/early_scans"                   # log files
 mkdir -p "$RUNS" "$LOGS"
-cd "$RUNS"                                     # PQC_phase0.py writes its run folder in the current folder
+cd "$RUNS"                                     # PQC_train.py writes its run folder in the current folder
 
 run() {
-    # $1 = log name, the other arguments are passed to PQC_phase0.py
+    # $1 = log name, the other arguments are passed to PQC_train.py
     local LOG=$1; shift
     echo "=== start $LOG  ($(date +%H:%M)) ==="
-    python "$CODE/PQC_phase0.py" --circuits-file "$CODE/circuits_library_Qiskit.py" \
+    python "$CODE/PQC_train.py" --circuits-file "$CODE/circuits_library_Qiskit.py" \
         --circuit-number 6 --n-layers 1 --data-folder "$DATA" --backend hybrid "$@" \
         > "$LOGS/hybrid_$LOG.txt" 2>&1
 }
