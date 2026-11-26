@@ -143,6 +143,42 @@ VAL_BKG_FILE    = "val_bkg.csv"                 # validation background CSV
 N_VAL           = None                          # number of validation events. None = same as training
 BALANCE_VAL = True                             # if True, validation has N_VAL/2 background and N_VAL/2 signal
 
+# Independent testing dataset
+TEST_SIG_FILE = "test_sig.csv"
+TEST_BKG_FILE = "test_bkg.csv"
+
+# None = use all testing events
+N_TEST = None
+
+# Evaluation
+RUN_TESTING = True
+GENERATE_FOM = True
+
+# Plotting
+GENERATE_PLOTS = True #only generates plots if True
+GENERATE_TEST_PLOTS = True
+GENERATE_FOM_PLOTS = True
+
+FOM_LUMINOSITY = 35866.0
+FOM_SYSTEMATIC = 0.20
+
+# Testing sample splitting factors (Option 5)
+FOM_TEST_SIGNAL_FACTOR = 2.0
+FOM_TEST_MAIN_BKG_FACTOR = 2.0
+FOM_TEST_SMALL_BKG_FACTOR = 1.0
+
+# Physics process prefixes
+FOM_MAIN_BKG_PREFIXES = ("Wjet", "ZJet", "TT_p")
+
+FOM_SMALL_BKG_PREFIXES = (
+    "DYJe", "TBar", "T_tc", "T_tW",
+    "WW", "WZ", "ZZ"
+)
+
+FOM_CUT_MIN = 0.0
+FOM_CUT_MAX = 1.0
+FOM_CUT_STEP = 0.002
+
 # Event ordering.
 # Controls the order and randomisation of training events.
 # "random"           : signal and background events interleaved randomly (recommended)
@@ -263,6 +299,7 @@ SHOW_ELAPSED_TIME = True
 #         circuit{N}_layers{L}_{iter}iter_batch{batch}_{timestamp}
 # string: folder name becomes {RUN_TAG}_circuit{N}_layers{L}_{iter}iter_batch{batch}_{timestamp}
 RUN_TAG = None
+
 
 # =============================================================================
 # END OF USER SETTINGS
@@ -552,6 +589,7 @@ print(f"  Signal file       : {signal_file}")
 print(f"  Background file   : {background_file}")
 print(f"  Max events        : {max_events if max_events is not None else 'all'}")
 print(f"  Balance classes   : {BALANCE_CLASSES}")
+print(f"  Balance validation: {BALANCE_VAL}")
 print(f"  Event order       : {EVENT_ORDER}  (shuffle seed={DATA_SHUFFLE_SEED})")
 print(f"  Reshuffle passes  : {RESHUFFLE_BETWEEN_PASSES}  (seed={PASS_RESHUFFLE_SEED})")
 print(f"  N_iter            : {n_iter}")
@@ -591,34 +629,60 @@ print(f"{'='*62}\n")
 
 def load_events(filepath, label):
     """
-    Read one CSV file and return (features, weights, labels).
-    Cols 0-11: float features. Col 12: float weight. Col 13: ignored.
-    Malformed lines are skipped silently.
+    Read one CSV file.
+    Returns:
+        features, weights, labels, process_names
     """
     if not os.path.isfile(filepath):
-        print(f"Error: file '{filepath}' not found.")
-        sys.exit(1)
-    feats, wts = [], []
+        raise FileNotFoundError(filepath)
+
+    feats = []
+    wts = []
+    process_names = []
     skipped = 0
+
     with open(filepath) as f:
         for line in f:
             line = line.strip()
+
             if not line:
                 continue
-            cols = line.split(',')
+
+            cols = line.split(",")
+
             try:
-                feats.append([float(x) for x in cols[:12]])
-                wts.append(float(cols[12]))
+                if len(cols) < 14:
+                    raise ValueError("Missing process column")
+
+                features = [float(x) for x in cols[:12]]
+                weight = float(cols[12])
+                process = cols[13].strip()
+
+                if not process:
+                    raise ValueError("Empty process name")
+
             except (IndexError, ValueError):
                 skipped += 1
+                continue
+
+            feats.append(features)
+            wts.append(weight)
+            process_names.append(process)
+
     if skipped:
         print(f"  Skipped {skipped} non-event lines in '{filepath}'")
-    return feats, wts, [label] * len(feats)
+
+    return feats, wts, [label] * len(feats), process_names
 
 
 print("Loading data...")
-s_feats, s_weights, s_labels = load_events(signal_file,     1)
-b_feats, b_weights, b_labels = load_events(background_file, 0)
+s_feats, s_weights, s_labels, s_processes = load_events(
+    signal_file, 1
+)
+
+b_feats, b_weights, b_labels, b_processes = load_events(
+    background_file, 0
+)
 s_weights = np.array(s_weights, dtype=float)
 b_weights = np.array(b_weights, dtype=float)
 if s_weights.sum() == 0:
@@ -633,6 +697,10 @@ print(f"  Loaded : {len(s_feats) + len(b_feats)} events ({len(s_feats)} signal, 
 all_feats   = np.array(s_feats + b_feats)
 all_weights = np.concatenate([s_weights, b_weights])
 all_labels  = np.array(s_labels + b_labels, dtype=float)
+all_processes = np.asarray(
+    s_processes + b_processes,
+    dtype=str
+)
 rng         = np.random.default_rng(seed=DATA_SHUFFLE_SEED)
 
 if BALANCE_CLASSES and max_events is not None:
@@ -646,10 +714,12 @@ if BALANCE_CLASSES and max_events is not None:
         sys.exit(1)
     s_idx   = rng.permutation(len(s_feats))[:n_each]
     b_idx   = rng.permutation(len(b_feats))[:n_each]
+    sel_proc = np.concatenate([np.asarray(s_processes)[s_idx],  np.asarray(b_processes)[b_idx]])
     sel_f   = np.concatenate([np.array(s_feats)[s_idx],               np.array(b_feats)[b_idx]])
     sel_w   = np.concatenate([s_weights[s_idx],                       b_weights[b_idx]])
     sel_l   = np.concatenate([np.array(s_labels, dtype=float)[s_idx], np.array(b_labels, dtype=float)[b_idx]])
     order   = rng.permutation(len(sel_f))
+    processes = sel_proc[order]
     events  = sel_f[order]
     weights = sel_w[order]
     labels  = sel_l[order]
@@ -658,10 +728,12 @@ else:
         print(f"Error: MAX_EVENTS={max_events} exceeds {len(all_feats)} available events.")
         sys.exit(1)
     order   = rng.permutation(len(all_feats))
+    processes = all_processes[order]
     events  = all_feats[order]
     weights = all_weights[order]
     labels  = all_labels[order]
     if max_events is not None:
+        processes = processes[:max_events]
         events  = events[:max_events]
         weights = weights[:max_events]
         labels  = labels[:max_events]
@@ -669,17 +741,23 @@ else:
 if EVENT_ORDER == "signal_first":
     sig_m = labels == 1
     bkg_m = labels == 0
+    processes = np.concatenate([processes[sig_m],processes[bkg_m]])
     events  = np.concatenate([events[sig_m],  events[bkg_m]])
     weights = np.concatenate([weights[sig_m], weights[bkg_m]])
     labels  = np.concatenate([labels[sig_m],  labels[bkg_m]])
 elif EVENT_ORDER == "background_first":
     sig_m = labels == 1
     bkg_m = labels == 0
+    processes = np.concatenate([processes[bkg_m],processes[sig_m]])
     events  = np.concatenate([events[bkg_m],  events[sig_m]])
     weights = np.concatenate([weights[bkg_m], weights[sig_m]])
     labels  = np.concatenate([labels[bkg_m],  labels[sig_m]])
 
 N_EVENTS = len(events)
+
+# Preserve original weights before class balancing.
+# Used later for physics yields and FOM.
+train_physics_weights = weights.copy()
 
 # Normalise weights: sum(w_S) = sum(w_B) = N(background events in training set).
 # Done after selection so the balance is correct for the events actually trained on.
@@ -712,32 +790,63 @@ if FEATURE_SCALING == "zscore":
 # --- Validation set (Phase 0) -------------------------------------------------
 # Random subset of N_VAL events from the validation files. Never used for gradients;
 # only to monitor loss and AUC. Standardised with the TRAINING mean/std.
-vs_feats, vs_w, vs_l = load_events(os.path.join(effective_data_folder, VAL_SIG_FILE), 1)
-vb_feats, vb_w, vb_l = load_events(os.path.join(effective_data_folder, VAL_BKG_FILE), 0)
+vs_feats, vs_w, vs_l, vs_processes = load_events(
+    os.path.join(effective_data_folder, VAL_SIG_FILE), 1)
+
+vb_feats, vb_w, vb_l, vb_processes = load_events(
+    os.path.join(effective_data_folder, VAL_BKG_FILE), 0)
 val_events  = np.array(vs_feats + vb_feats)
 val_weights = np.array(vs_w + vb_w, dtype=float)
 val_labels  = np.array(vs_l + vb_l, dtype=float)
-
+val_processes = np.asarray(vs_processes + vb_processes, dtype=str)
+# Number of available events per process before validation selection
+val_process_counts_full = {
+    proc: int(np.sum(val_processes == proc))
+    for proc in np.unique(val_processes)
+}
 
 if N_VAL is None:
-    N_VAL = N_EVENTS
+    N_VAL = N_EVENTS                    # validation as large as training (Pedram)
 rng_val = np.random.default_rng(seed=DATA_SHUFFLE_SEED)
+
 if BALANCE_VAL:
-    n_each    = N_VAL // 2
-    available = min(len(vs_feats), len(vb_feats))
-    if n_each > available:
-        print(f"Error: BALANCE_VAL requested {n_each} per class but only "
-              f"{available} events available. Set N_VAL <= {2*available}.")
-        sys.exit(1)
-    s_idx   = rng_val.permutation(len(vs_feats))[:n_each]
-    b_idx   = len(vs_feats) + rng_val.permutation(len(vb_feats))[:n_each]
-    val_idx = rng_val.permutation(np.concatenate([s_idx, b_idx]))
+    if N_VAL % 2 != 0:
+        raise ValueError(
+            "Balanced validation requires an even N_VAL."
+        )
+
+    n_each_val = N_VAL // 2
+
+    sig_idx = np.flatnonzero(val_labels == 1)
+    bkg_idx = np.flatnonzero(val_labels == 0)
+
+    if len(sig_idx) < n_each_val or len(bkg_idx) < n_each_val:
+        raise ValueError(
+            f"Not enough validation events: need {n_each_val} "
+            f"per class, available {len(sig_idx)} signal "
+            f"and {len(bkg_idx)} background."
+        )
+
+    selected_sig = rng_val.permutation(sig_idx)[:n_each_val]
+    selected_bkg = rng_val.permutation(bkg_idx)[:n_each_val]
+
+    val_idx = np.concatenate([selected_sig, selected_bkg])
+    val_idx = rng_val.permutation(val_idx)
+
 else:
     val_idx = rng_val.permutation(len(val_events))[:N_VAL]
 
+val_processes = val_processes[val_idx]
 val_events  = val_events[val_idx]
 val_weights = val_weights[val_idx]
 val_labels  = val_labels[val_idx]
+# Preserve original validation weights before class balancing.
+val_physics_weights = val_weights.copy()
+# Number of selected events per process
+val_process_counts_selected = {
+    proc: int(np.sum(val_processes == proc))
+    for proc in np.unique(val_processes)
+}
 
 # Same weight normalisation as the training set: sum(w_S) = sum(w_B) = N(background).
 _vs = val_labels == 1
@@ -749,6 +858,79 @@ if FEATURE_SCALING == "zscore":
     val_events = (val_events - FEAT_MEAN) / FEAT_STD
 
 print(f"  Validation : {N_VAL} events ({int(_vs.sum())} signal, {int(_vb.sum())} background)")
+
+# --- Independent testing set ----------------------------------------
+
+if RUN_TESTING:
+    ts_feats, ts_w, ts_l, ts_processes = load_events(
+        os.path.join(effective_data_folder, TEST_SIG_FILE), 1
+    )
+
+    tb_feats, tb_w, tb_l, tb_processes = load_events(
+        os.path.join(effective_data_folder, TEST_BKG_FILE), 0
+    )
+
+    test_events = np.asarray(
+        ts_feats + tb_feats,
+        dtype=float
+    )
+
+    test_physics_weights = np.asarray(
+        ts_w + tb_w,
+        dtype=float
+    )
+
+    test_labels = np.asarray(
+        ts_l + tb_l,
+        dtype=int
+    )
+
+    test_processes = np.asarray(
+        ts_processes + tb_processes,
+        dtype=str
+    )
+
+    # Number of available events per process before testing selection
+    test_process_counts_full = {
+        proc: int(np.sum(test_processes == proc))
+        for proc in np.unique(test_processes)
+    }
+
+    if N_TEST is not None:
+        if not (1 <= N_TEST <= len(test_events)):
+            raise ValueError("Invalid N_TEST")
+
+        rng_test = np.random.default_rng(
+            DATA_SHUFFLE_SEED + 1000
+            if DATA_SHUFFLE_SEED is not None else None
+        )
+
+        test_idx = rng_test.permutation(
+            len(test_events)
+        )[:N_TEST]
+
+        test_events = test_events[test_idx]
+        test_physics_weights = test_physics_weights[test_idx]
+        test_labels = test_labels[test_idx]
+        test_processes = test_processes[test_idx]
+
+    # Number of selected events per process
+    test_process_counts_selected = {
+        proc: int(np.sum(test_processes == proc))
+        for proc in np.unique(test_processes)
+    }
+
+    # Apply the SAME scaling learned from training.
+    if FEATURE_SCALING == "zscore":
+        test_events = (
+            test_events - FEAT_MEAN
+        ) / FEAT_STD
+
+    print(
+        f"  Testing: {len(test_events)} events "
+        f"({np.sum(test_labels == 1)} signal, "
+        f"{np.sum(test_labels == 0)} background)"
+    )
 
 
 # Resolve BATCH_SIZE fraction to an integer now that N_EVENTS is known.
@@ -1006,6 +1188,139 @@ def compute_batch_gradient_and_loss(batch_circuits, batch_labels, batch_weights,
 
     return gradients, batch_loss
 
+# --- Figure of Merit ----------------------------------------------------------
+
+def compute_fom(signal, background, systematic):
+    """Asimov discovery significance with background systematics."""
+
+    S = float(signal)
+    B = float(background)
+    f = float(systematic)
+
+    if S < 0 or B < 0 or f < 0:
+        raise ValueError("Invalid FOM inputs.")
+
+    if B <= 0:
+        return np.nan
+
+    if S == 0:
+        return 0.0
+
+    if f == 0:
+        z2 = 2.0 * (
+            (S + B) * np.log1p(S / B) - S
+        )
+        return float(np.sqrt(max(z2, 0.0)))
+
+    sigma2 = (f * B) ** 2
+
+    term1 = (S + B) * np.log(
+        ((S + B) * (B + sigma2)) /
+        (B**2 + (S + B) * sigma2)
+    )
+
+    term2 = (B**2 / sigma2) * np.log1p(
+        (sigma2 * S) /
+        (B * (B + sigma2))
+    )
+
+    return float(np.sqrt(max(2.0 * (term1 - term2), 0.0)))
+
+def apply_testing_split_factors(labels, physics_weights, processes):
+    """Apply process-dependent splitting factors to testing weights."""
+
+    labels = np.asarray(labels)
+    physics_weights = np.asarray(physics_weights, dtype=float)
+    processes = np.asarray(processes, dtype=str)
+
+    if not (
+        labels.shape == physics_weights.shape == processes.shape
+    ):
+        raise ValueError("Inconsistent testing array shapes.")
+
+    signal_mask = labels == 1
+    background_mask = labels == 0
+
+    main_bkg_mask = background_mask & np.array([
+        proc.startswith(FOM_MAIN_BKG_PREFIXES)
+        for proc in processes
+    ])
+
+    small_bkg_mask = background_mask & np.array([
+        proc.startswith(FOM_SMALL_BKG_PREFIXES)
+        for proc in processes
+    ])
+
+    unknown_mask = background_mask & ~(
+        main_bkg_mask | small_bkg_mask
+    )
+
+    if np.any(unknown_mask):
+        raise ValueError(
+            "Unknown background processes: "
+            f"{np.unique(processes[unknown_mask]).tolist()}"
+        )
+
+    factors = np.ones(len(labels), dtype=float)
+
+    factors[signal_mask] = FOM_TEST_SIGNAL_FACTOR
+    factors[main_bkg_mask] = FOM_TEST_MAIN_BKG_FACTOR
+    factors[small_bkg_mask] = FOM_TEST_SMALL_BKG_FACTOR
+
+    corrected_weights = physics_weights * factors
+
+    return corrected_weights
+
+
+def compute_fom_yields(
+    predictions,
+    labels,
+    physics_weights,
+    cut,
+    luminosity
+):
+    selected = predictions > cut
+
+    signal_mask = selected & (labels == 1)
+    background_mask = selected & (labels == 0)
+
+    signal = luminosity * np.sum(
+        physics_weights[signal_mask]
+    )
+
+    background = luminosity * np.sum(
+        physics_weights[background_mask]
+    )
+
+    return float(signal), float(background)
+
+
+def scan_fom(
+    predictions,
+    labels,
+    physics_weights,
+    luminosity,
+    systematic,
+    cuts
+):
+    results = []
+
+    for cut in cuts:
+        S, B = compute_fom_yields(
+            predictions,
+            labels,
+            physics_weights,
+            cut,
+            luminosity
+        )
+
+        fom = compute_fom(S, B, systematic)
+
+        results.append([cut, S, B, fom])
+
+    return np.asarray(results, dtype=float)
+
+
 
 # --- Global evaluation (all events) ------------------------------------------
 
@@ -1082,6 +1397,11 @@ if SIM_BACKEND == "hybrid":
     print(f"Hybrid backend: encoding {N_EVENTS} training and {len(val_events)} validation events...")
     all_circuits = np.array([preprocess_event(x_raw) for x_raw in events])
     val_circuits = np.array([preprocess_event(x_raw) for x_raw in val_events])
+    if RUN_TESTING:
+        test_circuits = np.asarray([
+            preprocess_event(x_raw)
+            for x_raw in test_events
+        ])
     print()
 else:
     print(f"Pre-building and transpiling circuits ({N_EVENTS} events)...")
@@ -1093,6 +1413,27 @@ else:
     print()
 
     val_circuits = []
+    if RUN_TESTING:
+        test_circuits = []
+
+        for x_raw in tqdm(
+            test_events,
+            desc="Building test",
+            unit="event"
+        ):
+            amplitudes = preprocess_event(x_raw)
+
+            theta_params = ParameterVector(
+                "theta", N_PARAMS
+            )
+
+            test_circuits.append((
+                build_event_circuit(
+                    amplitudes,
+                    theta_params
+                ),
+                theta_params
+            ))
     for x_raw in tqdm(val_events, desc="Building val", unit="event", leave=True):
         amplitudes = preprocess_event(x_raw)
         theta_params = ParameterVector('theta', N_PARAMS)
@@ -1127,18 +1468,39 @@ global_eval_results = {}   # key: "start" or str(n_iter) -> loss value (float)
 batch_eval_results  = {}   # key: "start" or str(n_iter) -> loss value (float)
 
 history = []   # one entry per epoch, written to history.csv at the end
+train_p_final = None
 
 def record_epoch(epoch):
-    tr_loss, tr_auc, _    = evaluate_set(all_circuits, labels, weights, theta_current)
-    va_loss, va_auc, va_p = evaluate_set(val_circuits, val_labels, val_weights, theta_current)
-    history.append({"epoch": epoch, "step": epoch * N_BATCHES_PER_ITER,
-                    "train_loss": tr_loss, "train_auc": tr_auc,
-                    "val_loss": va_loss, "val_auc": va_auc,
-                    "theta": theta_current.copy()})
-    tqdm.write(f"  [epoch {epoch:>3}]  train loss={tr_loss:.4f} auc={tr_auc:.4f}"
-               f"   val loss={va_loss:.4f} auc={va_auc:.4f}")
-    return va_p
+    global train_p_final
 
+    tr_loss, tr_auc, tr_p = evaluate_set(
+        all_circuits, labels, weights, theta_current
+    )
+
+    va_loss, va_auc, va_p = evaluate_set(
+        val_circuits, val_labels, val_weights, theta_current
+    )
+
+    history.append({
+        "epoch": epoch,
+        "step": epoch * N_BATCHES_PER_ITER,
+        "train_loss": tr_loss,
+        "train_auc": tr_auc,
+        "val_loss": va_loss,
+        "val_auc": va_auc,
+        "theta": theta_current.copy()
+    })
+
+    if GENERATE_PLOTS and epoch == n_iter:
+        train_p_final = tr_p.copy()
+
+    tqdm.write(
+        f"  [epoch {epoch:>3}]  "
+        f"train loss={tr_loss:.4f} auc={tr_auc:.4f}"
+        f"   val loss={va_loss:.4f} auc={va_auc:.4f}"
+    )
+
+    return va_p
 
 n_width     = len(str(n_iter))
 label_width = max(5, n_width)   # "start" is 5 chars; ensures [n=start] aligns with [n=  N]
@@ -1252,6 +1614,42 @@ pass_bar.close()
 theta_final   = theta_current.tolist()
 gate_sequence = record_final_circuit(theta_final)
 theta_labels  = generate_theta_labels(gate_sequence)
+# --- Final testing evaluation ---------------------------------------
+
+if RUN_TESTING:
+    print("\nEvaluating independent testing sample...")
+
+    test_predictions = np.empty(
+        len(test_circuits),
+        dtype=float
+    )
+
+    theta_eval = np.asarray(
+        theta_final,
+        dtype=float
+    )
+
+    for start in range(0, len(test_circuits), 500):
+        end = min(start + 500, len(test_circuits))
+
+        test_predictions[start:end] = _run_circuits_batch(
+            test_circuits[start:end],
+            theta_eval
+        )
+
+    test_auc = roc_auc_score(
+        test_labels,
+        test_predictions,
+        sample_weight=test_physics_weights
+    )
+
+    test_auc_unweighted = roc_auc_score(
+        test_labels,
+        test_predictions
+    )
+
+    print(f"  Testing weighted AUC   : {test_auc:.6f}")
+    print(f"  Testing unweighted AUC : {test_auc_unweighted:.6f}")
 
 # Best epoch: lowest validation loss (official criterion); highest validation AUC for information.
 best      = min(history, key=lambda h: h["val_loss"])
@@ -1317,6 +1715,28 @@ results = {
         "IBM_BACKEND"             : IBM_BACKEND,
         "SIM_BACKEND"             : SIM_BACKEND,
         "RUN_TAG"                 : RUN_TAG,
+        "RUN_TESTING": RUN_TESTING,
+        "N_VAL": N_VAL,
+        "N_TEST": N_TEST if RUN_TESTING else None,
+        "TEST_SIG_FILE": TEST_SIG_FILE if RUN_TESTING else None,
+        "TEST_BKG_FILE": TEST_BKG_FILE if RUN_TESTING else None,
+        "n_val_signal": int(np.sum(val_labels == 1)),
+        "n_val_background": int(np.sum(val_labels == 0)),
+        "n_test_signal": int(np.sum(test_labels == 1)) if RUN_TESTING else None,
+        "n_test_background": int(np.sum(test_labels == 0)) if RUN_TESTING else None,
+        "val_process_counts_full": val_process_counts_full,
+        "val_process_counts_selected": val_process_counts_selected,
+        "test_process_counts_full": (test_process_counts_full if RUN_TESTING else None),
+        "test_process_counts_selected": (test_process_counts_selected if RUN_TESTING else None),
+        "GENERATE_FOM": GENERATE_FOM,
+        "FOM_LUMINOSITY": FOM_LUMINOSITY,
+        "FOM_SYSTEMATIC": FOM_SYSTEMATIC,
+        "FOM_TEST_SIGNAL_FACTOR": FOM_TEST_SIGNAL_FACTOR,
+        "FOM_TEST_MAIN_BKG_FACTOR": FOM_TEST_MAIN_BKG_FACTOR,
+        "FOM_TEST_SMALL_BKG_FACTOR": FOM_TEST_SMALL_BKG_FACTOR,
+        "FOM_CUT_STEP": FOM_CUT_STEP,
+        "FOM_CUT_MIN" : FOM_CUT_MIN,
+        "FOM_CUT_MAX" : FOM_CUT_MAX
     },
     "circuit": {
         "circuit_number"     : circuit_number,
@@ -1356,13 +1776,143 @@ with open(hist_path, "w") as f:
                 f"{h['val_loss']:.6f},{h['val_auc']:.6f},{theta_vals}\n")
 
 pred_path = os.path.join(output_dir, "val_predictions.csv")
+
 with open(pred_path, "w") as f:
-    f.write("label,weight,p\n")
-    for z, w, p in zip(val_labels, val_weights, val_p_final):
-        f.write(f"{int(z)},{w:.6e},{p:.6f}\n")
+    f.write("label,weight,physics_weight,process,p\n")
+
+    for z, w, w_phys, proc, p in zip(
+        val_labels,
+        val_weights,
+        val_physics_weights,
+        val_processes,
+        val_p_final
+    ):
+        f.write(
+            f"{int(z)},{w:.16g},{w_phys:.16g},"
+            f"{proc},{p:.16g}\n"
+        )
 
 print(f"  History      : {hist_path}")
 print(f"  Val preds    : {pred_path}")
+
+if GENERATE_PLOTS:
+    train_pred_path = os.path.join(
+        output_dir, "train_predictions.csv"
+    )
+
+    with open(train_pred_path, "w") as f:
+        f.write("label,weight,p\n")
+
+        for z, w, p in zip(labels, weights, train_p_final):
+            f.write(f"{int(z)},{w:.16g},{p:.16g}\n")
+
+    print(f"  Train preds  : {train_pred_path}")
+
+if RUN_TESTING:
+    test_pred_path = os.path.join(
+        output_dir,
+        "test_predictions.csv"
+    )
+
+    with open(test_pred_path, "w") as f:
+        f.write("label,physics_weight,process,p\n")
+
+        for z, w, proc, p in zip(
+            test_labels,
+            test_physics_weights,
+            test_processes,
+            test_predictions
+        ):
+            f.write(
+                f"{int(z)},{w:.16g},{proc},{p:.16g}\n"
+            )
+
+    print(f"  Test preds: {test_pred_path}")
+
+
+
+# --- Figure of Merit evaluation ----------------------------------------------
+# columns:
+# 0 = cut
+# 1 = signal yield
+# 2 = background yield
+# 3 = FOM
+
+if GENERATE_FOM:
+
+    if not RUN_TESTING:
+        raise ValueError(
+            "GENERATE_FOM=True requires RUN_TESTING=True."
+        )
+
+    cuts = np.arange(
+        FOM_CUT_MIN,
+        FOM_CUT_MAX + FOM_CUT_STEP / 2,
+        FOM_CUT_STEP
+    )
+
+    # Correct testing weights for the original dataset splitting.
+    test_fom_weights = apply_testing_split_factors(
+        test_labels,
+        test_physics_weights,
+        test_processes
+    )
+
+    test_fom_results = scan_fom(
+        test_predictions,
+        test_labels,
+        test_fom_weights,
+        FOM_LUMINOSITY,
+        FOM_SYSTEMATIC,
+        cuts
+    )
+
+    fom_dir = os.path.join(output_dir, "fom")
+    os.makedirs(fom_dir, exist_ok=True)
+
+    fom_csv_path = os.path.join(
+        fom_dir, "fom_testing.csv"
+    )
+
+    np.savetxt(
+        fom_csv_path,
+        test_fom_results,
+        delimiter=",",
+        header="cut,signal_yield,background_yield,fom",
+        comments=""
+    )
+
+    fom_summary = {
+        "dataset": "testing",
+        "n_test_events": int(len(test_labels)),
+        "n_test_signal": int(np.sum(test_labels == 1)),
+        "n_test_background": int(np.sum(test_labels == 0)),
+        "luminosity": FOM_LUMINOSITY,
+        "background_systematic": FOM_SYSTEMATIC,
+        "splitting_factors": {
+            "signal": FOM_TEST_SIGNAL_FACTOR,
+            "main_background": FOM_TEST_MAIN_BKG_FACTOR,
+            "small_background": FOM_TEST_SMALL_BKG_FACTOR
+        },
+        "main_background_prefixes": list(FOM_MAIN_BKG_PREFIXES),
+        "small_background_prefixes": list(FOM_SMALL_BKG_PREFIXES),
+        "cut_min": FOM_CUT_MIN,
+        "cut_max": FOM_CUT_MAX,
+        "cut_step": FOM_CUT_STEP,
+        "n_cuts": int(len(cuts)),
+        "weighted_test_auc": float(test_auc),
+        "unweighted_test_auc": float(test_auc_unweighted)
+    }
+
+    fom_json_path = os.path.join(
+        fom_dir, "fom_results.json"
+    )
+
+    with open(fom_json_path, "w") as f:
+        json.dump(fom_summary, f, indent=2)
+
+    print(f"  Testing FOM curve saved: {fom_csv_path}")
+    print(f"  Testing FOM summary saved: {fom_json_path}")
 
 
 # --- Standalone classifier script --------------------------------------------
@@ -1531,6 +2081,40 @@ classifier_path = os.path.join(output_dir, "classifier.py")
 with open(classifier_path, "w") as f:
     f.write(classifier_script)
 print(f"  [2/2] Classifier   : {classifier_path}")
+
+# --- Automatic diagnostic plots ----------------------------------------------
+
+if GENERATE_PLOTS:
+    print("\nGenerating diagnostic plots...")
+
+    try:
+        from plot_training_results import generate_all_plots
+
+        # Plot generation behavior:
+        #
+        # GENERATE_PLOTS = True,  RUN_TESTING = True
+        #   -> Generate 5 plots if test_predictions.csv exists.
+        #
+        # GENERATE_PLOTS = True,  RUN_TESTING = False
+        #   -> Generate the 3 original plots (training and validation).
+        #
+        # GENERATE_PLOTS = False, RUN_TESTING = True
+        #   -> Run testing without generating plots.
+        #
+        # GENERATE_PLOTS = False, RUN_TESTING = False
+        #   -> No plots generated.
+
+        plots_dir = generate_all_plots(
+            output_dir,
+            include_testing=RUN_TESTING and GENERATE_TEST_PLOTS,
+            include_fom=GENERATE_FOM and GENERATE_FOM_PLOTS
+        )
+
+        print(f"  Plots saved to: {plots_dir}")
+
+    except Exception as exc:
+        print(f"  WARNING: Plot generation failed: {exc}")
+        print("  Training results have already been saved.")
 
 # --- Final summary -----------------------------------------------------------
 
