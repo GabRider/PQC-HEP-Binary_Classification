@@ -59,7 +59,8 @@ experiments/*/logs/
 experiments/*/results/quick_tests*/
 !experiments/*/results/early_scans/*iter_batch*/
 
-# Grids alpha x b (results/grid/c<circuit>_L<layers>/): keep the run folders, but not the
-# validation predictions (about 2.3 MB per run, 2.3 GB for the 14 grids)
+# Grids (results/grid/c<circuit>_L<layers>/): keep the run folders, but not the large per-event
+# files (val_predictions.csv is about 2.3 MB per run, 2.3 GB for the 14 grids at L = 1) nor the plots
 !experiments/*/results/grid/*/*iter_batch*/
-experiments/*/results/grid/*/*/val_predictions.csv
+experiments/*/results/grid/*/*/*_predictions.csv
+experiments/*/results/grid/*/*/plots/

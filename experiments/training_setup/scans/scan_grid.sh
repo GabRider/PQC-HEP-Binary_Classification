@@ -38,7 +38,7 @@ run() {
     echo "=== start $NAME  ($(date +%H:%M:%S)) ==="
     python "$CODE/PQC_train.py" --circuits-file "$CODE/circuits_library_Qiskit.py" \
         --circuit-number $CIRCUIT --n-layers $LAYERS --data-folder "$DATA" --backend hybrid \
-        --max-events $N_EVENTS --n-iter $N_ITER --batch-size $B --alpha $A --theta-seed $S \
+        --max-events $N_EVENTS --n-iter $N_ITER --batch-size $B --alpha $A --theta-seed $S --no-testing --no-plots \
         --run-tag grid > "$LOGS/$NAME.txt" 2>&1 \
         || echo "=== FAILED $NAME, see $LOGS/$NAME.txt ==="
 }

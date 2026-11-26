@@ -36,12 +36,17 @@ Based on `PQC_HEP_training_file_Qiskit.py`, with:
 - **Backend** (`--backend qiskit` or `hybrid`): `hybrid` computes the same probabilities as
   Qiskit with NumPy (checked by `analysis/check_hybrid_circuits.py` and `analysis/compare_hybrid.py`)
   and is much faster.
-- **Options**: `--alpha`, `--theta-seed` (initial θ), `--scaling`, `--n-val`, `--backend`, `--run-tag`.
+- **Options**: `--alpha`, `--theta-seed` (initial θ), `--scaling`, `--n-val`, `--backend`, `--run-tag`,
+  `--testing` / `--no-testing` (test set and FOM at the end), `--plots` / `--no-plots` (diagnostic plots).
+  Testing and plots are on by default (`RUN_TESTING`, `GENERATE_PLOTS` at the top of the file).
 - **Outputs** in each run folder
   `[<tag>_]circuit<N>_layers<L>_ev<events>_<epochs>iter_batch<b>_alpha<α>_seed<seed>_<date>/`:
   - `history.csv`: `epoch, step, train_loss, train_auc, val_loss, val_auc, theta_0, …` (θ at every epoch)
   - `results.json`: settings, `theta_final`, `best_epoch` (minimum validation loss), `best_auc_epoch`
-  - `val_predictions.csv`: `label, weight, p` on the validation sample at the **last** epoch
+  - `val_predictions.csv` (`label, weight, physics_weight, process, p`), `train_predictions.csv`
+    (`label, weight, p`, only with plots) and `test_predictions.csv` (`label, physics_weight, process, p`,
+    only with testing): predictions at the **last** epoch
+  - `fom/` (only with testing): figure of merit on the test set; `plots/` (only with plots): diagnostic plots
   - `classifier.py`: standalone classifier with the trained θ and the training mean/std
 
 ## Early scans (`results/early_scans/`, circuit 6, L = 1, seed 1)
@@ -68,6 +73,9 @@ Figures: `python experiments/training_setup/analysis/plot_early_scans.py`.
 50 epochs, α = 0.001, 0.003, 0.01, 0.03, 0.1, 0.3, b = 1000, 10000, 20000, 50000,
 θ seeds 1, 2, 3: 72 runs per circuit. Done for circuits 2, 4, 5, 6, 7, 8, 10, 11, 12, 13,
 14, 15, 17 and 19 at L = 1.
+
+`scan_grid.sh` passes `--no-testing --no-plots`: the test set is not looked at during the grids,
+only once at the end, with the retained configuration (blind test).
 
 ```bash
 cd ~/hesso/TM/PQC-HEP-repo && source .venv/bin/activate

@@ -339,6 +339,10 @@ parser.add_argument("--n-val",          type=int,   default=None, dest="n_val")
 parser.add_argument("--run-tag",        type=str,   default=None, dest="run_tag")
 parser.add_argument("--backend",    type=str,   default=None, dest="backend", choices=["qiskit", "hybrid"])
 parser.add_argument("--theta-seed", type=int,   default=None, dest="theta_seed")
+parser.add_argument("--testing", action=argparse.BooleanOptionalAction, default=None, dest="testing",
+                    help="evaluate the test set (and the FOM) at the end; --no-testing skips it")
+parser.add_argument("--plots",   action=argparse.BooleanOptionalAction, default=None, dest="plots",
+                    help="make the diagnostic plots at the end; --no-plots skips them")
 args = parser.parse_args()
 
 # Command-line arguments override USER SETTINGS; None means "use USER SETTINGS".
@@ -371,6 +375,12 @@ if args.backend is not None:
     SIM_BACKEND = args.backend
 if args.theta_seed is not None:
     THETA_INIT_SEED = args.theta_seed
+if args.testing is not None:
+    RUN_TESTING = args.testing
+    if not RUN_TESTING:
+        GENERATE_FOM = False        # the FOM is computed on the test set
+if args.plots is not None:
+    GENERATE_PLOTS = args.plots
 if SIM_BACKEND == "hybrid":
     if RUN_TAG is None:
         RUN_TAG = "hybrid"
