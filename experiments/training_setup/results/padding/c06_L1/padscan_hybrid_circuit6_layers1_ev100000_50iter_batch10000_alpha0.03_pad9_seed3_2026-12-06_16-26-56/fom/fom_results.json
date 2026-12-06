@@ -1,0 +1,33 @@
+{
+  "dataset": "testing",
+  "n_test_events": 198999,
+  "n_test_signal": 3449,
+  "n_test_background": 195550,
+  "luminosity": 35866.0,
+  "background_systematic": 0.2,
+  "splitting_factors": {
+    "signal": 2.0,
+    "main_background": 2.0,
+    "small_background": 1.0
+  },
+  "main_background_prefixes": [
+    "Wjet",
+    "ZJet",
+    "TT_p"
+  ],
+  "small_background_prefixes": [
+    "DYJe",
+    "TBar",
+    "T_tc",
+    "T_tW",
+    "WW",
+    "WZ",
+    "ZZ"
+  ],
+  "cut_min": 0.0,
+  "cut_max": 1.0,
+  "cut_step": 0.002,
+  "n_cuts": 501,
+  "weighted_test_auc": 0.6958820272404188,
+  "unweighted_test_auc": 0.7096222970368755
+}
