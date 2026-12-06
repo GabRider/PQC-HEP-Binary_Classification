@@ -137,7 +137,7 @@ SIG_FILE        = "train_sig.csv"               # signal CSV filename (relative 
 BKG_FILE        = "train_bkg.csv"              # background CSV filename (relative to DATA_FOLDER)
 MAX_EVENTS      = None                          # total events to use; None = use all events
 BALANCE_CLASSES = True                          # if True, use equal S and B counts; requires MAX_EVENTS != None
-FEATURE_SCALING = "zscore"                      # "zscore" or None (no scaling)
+FEATURE_SCALING = "zscore"                      # "zscore", "minmax" or None
 VAL_SIG_FILE    = "val_sig.csv"                 # validation signal CSV (relative to DATA_FOLDER)
 VAL_BKG_FILE    = "val_bkg.csv"                 # validation background CSV
 N_VAL           = None                          # number of validation events. None = same as training
@@ -334,7 +334,7 @@ parser.add_argument("--bkg",            type=str, default=None, dest="bkg_input"
 parser.add_argument("--max-events",     type=int, default=None, dest="max_events")
 parser.add_argument("--alpha",          type=float, default=None, dest="alpha")
 parser.add_argument("--scaling",        type=str,   default=None, dest="scaling",
-                    choices=["zscore", "none"])
+                    choices=["zscore", "minmax", "none"])
 parser.add_argument("--n-val",          type=int,   default=None, dest="n_val")
 parser.add_argument("--run-tag",        type=str,   default=None, dest="run_tag")
 parser.add_argument("--backend",    type=str,   default=None, dest="backend", choices=["qiskit", "hybrid"])
@@ -786,16 +786,53 @@ print(f"  Weight normalisation: sum(w_S) = sum(w_B) = {_n_bkg_train}")
 # Without it, the four GeV-scale variables (MET, pT jet1, HT, pT b-jet) carry ~99 %
 # of the squared amplitudes after amplitude encoding.
 
+
 FEAT_MEAN = None
 FEAT_STD = None
+FEAT_MIN = None
+FEAT_MAX = None
+
+def minmax_scale(x, feat_min, feat_max):
+    """Scale features to [-1, 1] using training extrema."""
+    feat_range = feat_max - feat_min
+
+    scaled = np.divide(
+        x - feat_min,
+        feat_range,
+        out=np.zeros_like(x, dtype=float),
+        where=feat_range != 0
+    )
+
+    scaled = 2.0 * scaled - 1.0
+
+    # Constant training features are mapped to zero.
+    scaled[..., feat_range == 0] = 0.0
+
+    return scaled
+
+
 if FEATURE_SCALING == "zscore":
     FEAT_MEAN = events.mean(axis=0)
     FEAT_STD = events.std(axis=0)
-    FEAT_STD[FEAT_STD == 0] = 1.0    # avoid division by zero for constant variables
+    FEAT_STD[FEAT_STD == 0] = 1.0
+
     events = (events - FEAT_MEAN) / FEAT_STD
-    print(f"  Feature scaling   : z-score (per variable, on training events)")
+
+    print("  Feature scaling   : z-score (per variable, on training events)")
     print(f"  Mean after scaling: {np.round(events.mean(axis=0), 3)}")
     print(f"  Std  after scaling: {np.round(events.std(axis=0), 3)}")
+
+elif FEATURE_SCALING == "minmax":
+    FEAT_MIN = events.min(axis=0)
+    FEAT_MAX = events.max(axis=0)
+
+    events = minmax_scale(events, FEAT_MIN, FEAT_MAX)
+
+    print("  Feature scaling   : min-max [-1, 1] (per variable, on training events)")
+    print(f"  Min after scaling : {np.round(events.min(axis=0), 3)}")
+    print(f"  Max after scaling : {np.round(events.max(axis=0), 3)}")
+    print(f"  Mean after scaling: {np.round(events.mean(axis=0), 3)}")
+    print(f"  Std after scaling : {np.round(events.std(axis=0), 3)}")
 
 # --- Validation set (Phase 0) -------------------------------------------------
 # Random subset of N_VAL events from the validation files. Never used for gradients;
@@ -867,6 +904,11 @@ val_weights[_vb] *= _vb.sum() / val_weights[_vb].sum()
 if FEATURE_SCALING == "zscore":
     val_events = (val_events - FEAT_MEAN) / FEAT_STD
 
+elif FEATURE_SCALING == "minmax":
+    val_events = minmax_scale(
+        val_events, FEAT_MIN, FEAT_MAX
+    )
+
 print(f"  Validation : {N_VAL} events ({int(_vs.sum())} signal, {int(_vb.sum())} background)")
 
 # --- Independent testing set ----------------------------------------
@@ -935,6 +977,11 @@ if RUN_TESTING:
         test_events = (
             test_events - FEAT_MEAN
         ) / FEAT_STD
+
+    elif FEATURE_SCALING == "minmax":
+        test_events = minmax_scale(
+            test_events, FEAT_MIN, FEAT_MAX
+        )
 
     print(
         f"  Testing: {len(test_events)} events "
@@ -1700,6 +1747,8 @@ results = {
         "FEATURE_SCALING"         : FEATURE_SCALING,
         "feature_mean"            : FEAT_MEAN.tolist() if FEAT_MEAN is not None else None,
         "feature_std"             : FEAT_STD.tolist() if FEAT_STD is not None else None,
+        "feature_min"             : FEAT_MIN.tolist() if FEAT_MIN is not None else None,
+        "feature_max"             : FEAT_MAX.tolist() if FEAT_MAX is not None else None,
         "EVENT_ORDER"             : EVENT_ORDER,
         "DATA_SHUFFLE_SEED"       : DATA_SHUFFLE_SEED,
         "RESHUFFLE_BETWEEN_PASSES": RESHUFFLE_BETWEEN_PASSES,
@@ -1952,8 +2001,10 @@ gate_lines_cls = textwrap.indent(gate_lines, "    ")
 theta_literal  = repr(theta_final)
 labels_literal = repr(theta_labels)
 # Phase 0: standardisation constants (training mean/std) baked into the classifier.
-mean_literal   = repr(FEAT_MEAN.tolist()) if FEAT_MEAN is not None else "None"
-std_literal    = repr(FEAT_STD.tolist())  if FEAT_STD  is not None else "None"
+mean_literal = repr(FEAT_MEAN.tolist()) if FEAT_MEAN is not None else "None"
+std_literal  = repr(FEAT_STD.tolist()) if FEAT_STD is not None else "None"
+min_literal  = repr(FEAT_MIN.tolist()) if FEAT_MIN is not None else "None"
+max_literal  = repr(FEAT_MAX.tolist()) if FEAT_MAX is not None else "None"
 
 # Human-readable simulation label for the header comment.
 if IBM_BACKEND is not None:
@@ -2012,10 +2063,12 @@ classifier_script = textwrap.dedent(f"""\
     THETA_FINAL  = {theta_literal}
     THETA_LABELS = {labels_literal}
 
-    # ---- Feature standardisation from training (do not modify) -------------------
-    # z-score with the mean/std of the TRAINING events; None = no standardisation.
+    # ---- Feature scaling from training (do not modify) -------------------
+    FEATURE_SCALING = {repr(FEATURE_SCALING)}
     FEATURE_MEAN = {mean_literal}
     FEATURE_STD  = {std_literal}
+    FEATURE_MIN  = {min_literal}
+    FEATURE_MAX  = {max_literal}
 
     # Warn if the classifier was trained on IBM hardware but no token is provided.
     if IBM_BACKEND is not None and IBM_TOKEN is None:
@@ -2023,17 +2076,38 @@ classifier_script = textwrap.dedent(f"""\
         print( "         IBM_TOKEN is None — running with local AerSimulator instead.")
         print( "         Set IBM_TOKEN above to run inference on the original hardware.")
 
+    
     def preprocess(x_raw):
-        # Standardise with the training mean/std (if used in training), then
-        # zero-pad 12 features to 16 dimensions and normalise to unit L2 norm.
+        # Apply the feature scaling learned during training.
         x = np.asarray(x_raw, dtype=float)
-        if FEATURE_MEAN is not None:
+
+        if FEATURE_SCALING == "zscore":
             x = (x - np.asarray(FEATURE_MEAN)) / np.asarray(FEATURE_STD)
+
+        elif FEATURE_SCALING == "minmax":
+            feat_min = np.asarray(FEATURE_MIN)
+            feat_max = np.asarray(FEATURE_MAX)
+            feat_range = feat_max - feat_min
+
+            x = np.divide(
+                x - feat_min,
+                feat_range,
+                out=np.zeros_like(x, dtype=float),
+                where=feat_range != 0
+            )
+
+            x = 2.0 * x - 1.0
+            x[feat_range == 0] = 0.0
+
+        # Zero-padding and L2 normalisation for amplitude embedding.
         x_padded = np.concatenate([x, np.zeros(N_DIM - N_FEAT)])
         norm = np.linalg.norm(x_padded)
+
         if norm < 1e-12:
             raise ValueError("Zero-norm feature vector — cannot embed.")
+
         return x_padded / norm
+
 
     def classify(features):
         # Build the full PQC for one event: amplitude embedding + variational form.
