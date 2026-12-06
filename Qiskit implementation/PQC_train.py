@@ -39,7 +39,7 @@ Arguments (all optional):
     --bkg            : background filename (relative to --data-folder) or full path
     --max-events     : maximum total events to use
     --alpha          : Adam learning rate (overrides ALPHA)
-    --scaling        : "zscore" or "none" (overrides FEATURE_SCALING)
+    --scaling        : "zscore", "minmax" or "none" (overrides FEATURE_SCALING)
     --n-val          : number of validation events (overrides N_VAL)
     --run-tag        : text prepended to the output folder name (overrides RUN_TAG)
 
@@ -137,7 +137,7 @@ SIG_FILE        = "train_sig.csv"               # signal CSV filename (relative 
 BKG_FILE        = "train_bkg.csv"              # background CSV filename (relative to DATA_FOLDER)
 MAX_EVENTS      = None                          # total events to use; None = use all events
 BALANCE_CLASSES = True                          # if True, use equal S and B counts; requires MAX_EVENTS != None
-FEATURE_SCALING = "zscore"                      # "zscore", "minmax" or None
+FEATURE_SCALING = "minmax"                      # "zscore", "minmax" or None
 VAL_SIG_FILE    = "val_sig.csv"                 # validation signal CSV (relative to DATA_FOLDER)
 VAL_BKG_FILE    = "val_bkg.csv"                 # validation background CSV
 N_VAL           = None                          # number of validation events. None = same as training
