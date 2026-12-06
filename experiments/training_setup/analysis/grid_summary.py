@@ -21,8 +21,10 @@ import sys
 HERE = Path(__file__).parent                          # experiments/training_setup/analysis/
 CIRCUIT = int(sys.argv[1]) if len(sys.argv) > 1 else 6
 LAYERS  = int(sys.argv[2]) if len(sys.argv) > 2 else 1
+SCALING = sys.argv[3] if len(sys.argv) > 3 else "zscore"
+GRID = "grid" if SCALING == "zscore" else f"grid_{SCALING}"   # grid/ (old z-score) or grid_minmax/
 NAME = f"c{CIRCUIT:02d}_L{LAYERS}"                    # e.g. c06_L1
-RUNS = HERE.parent / "results" / "grid" / NAME        # the 72 run folders, and the two tables
+RUNS = HERE.parent / "results" / GRID / NAME          # the 72 run folders, and the two tables
 
 
 # circuit evaluations per event for one gradient: 1 + 2 x (single rotations) + 4 x (controlled rotations)

@@ -20,9 +20,11 @@ import sys
 HERE = Path(__file__).parent                          # experiments/training_setup/analysis/
 CIRCUIT = int(sys.argv[1]) if len(sys.argv) > 1 else 6
 LAYERS  = int(sys.argv[2]) if len(sys.argv) > 2 else 1
+SCALING = sys.argv[3] if len(sys.argv) > 3 else "zscore"
+GRID = "grid" if SCALING == "zscore" else f"grid_{SCALING}"   # grid/ (old z-score) or grid_minmax/
 NAME = f"c{CIRCUIT:02d}_L{LAYERS}"                    # e.g. c06_L1
-RUNS = HERE.parent / "results" / "grid" / NAME        # the 72 run folders and the two tables (input)
-OUT  = HERE.parent / "figures" / "grid" / NAME        # figures (output)
+RUNS = HERE.parent / "results" / GRID / NAME          # the 72 run folders and the two tables (input)
+OUT  = HERE.parent / "figures" / GRID / NAME          # figures (output)
 OUT.mkdir(parents=True, exist_ok=True)
 N_SHIFTED = {(6, 1): 81, (2, 1): 17, (4, 1): 29, (5, 1): 81, (7, 1): 45, (8, 1): 45,
              (10, 1): 17, (11, 1): 25, (12, 1): 25, (13, 1): 49, (14, 1): 49,
@@ -30,7 +32,7 @@ N_SHIFTED = {(6, 1): 81, (2, 1): 17, (4, 1): 29, (5, 1): 81, (7, 1): 45, (8, 1):
 
 # display scales chosen per circuit (G1 colour range, G2 y-axis, G4 loss cut)
 S = {(6, 1): dict(vmin=0.606, vmax=0.630, g2=(0.60, 0.70), cut=0.612, g4x=(1.5e8, 5.5e8), alt=3.9e8),
-     (2, 1): dict(vmin=0.671, vmax=0.700, g2=(0.665, 0.73), cut=0.684, g4x=(3e6, 1.2e8), alt=0)}.get((CIRCUIT, LAYERS))
+     (2, 1): dict(vmin=0.671, vmax=0.700, g2=(0.665, 0.73), cut=0.684, g4x=(3e6, 1.2e8), alt=0)}.get((CIRCUIT, LAYERS))  if SCALING == "zscore" else None
 
 # --- Grid values and colours ---------------------------------------------------------
 ALPHAS  = [0.001, 0.003, 0.01, 0.03, 0.1, 0.3]
@@ -119,7 +121,7 @@ for s in ax.spines.values():
 cbar = fig.colorbar(im, ax=ax, extend="max")
 cbar.set_label("validation loss at the best epoch (mean of 3 seeds)")
 cbar.outline.set_visible(False)
-ax.set_title(f"Validation loss, circuit {CIRCUIT}, 100k events, 50 epochs", fontsize=11)
+ax.set_title(f"Validation loss, circuit {CIRCUIT}, 100k events, 50 epochs, {SCALING}", fontsize=11)
 save(fig, "G1_heatmap_val_loss")
 
 # =====================================================================================
