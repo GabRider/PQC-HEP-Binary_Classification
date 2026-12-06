@@ -142,6 +142,7 @@ VAL_SIG_FILE    = "val_sig.csv"                 # validation signal CSV (relativ
 VAL_BKG_FILE    = "val_bkg.csv"                 # validation background CSV
 N_VAL           = None                          # number of validation events. None = same as training
 BALANCE_VAL = True                             # if True, validation has N_VAL/2 background and N_VAL/2 signal
+PAD_CONSTANT    = 0.0                           # value c put in the first padded amplitude (index N_FEAT = 12) before L2 normalisation; 0 = zero padding
 
 # Independent testing dataset
 TEST_SIG_FILE = "test_sig.csv"
@@ -337,6 +338,7 @@ parser.add_argument("--scaling",        type=str,   default=None, dest="scaling"
                     choices=["zscore", "minmax", "none"])
 parser.add_argument("--n-val",          type=int,   default=None, dest="n_val")
 parser.add_argument("--run-tag",        type=str,   default=None, dest="run_tag")
+parser.add_argument("--pad-constant",   type=float, default=None, dest="pad_constant")
 parser.add_argument("--backend",    type=str,   default=None, dest="backend", choices=["qiskit", "hybrid"])
 parser.add_argument("--theta-seed", type=int,   default=None, dest="theta_seed")
 parser.add_argument("--testing", action=argparse.BooleanOptionalAction, default=None, dest="testing",
@@ -367,6 +369,8 @@ if args.scaling is not None:
     FEATURE_SCALING = None if args.scaling == "none" else args.scaling
 if args.n_val is not None:
     N_VAL = args.n_val
+if args.pad_constant is not None:
+    PAD_CONSTANT = args.pad_constant
 if args.run_tag is not None:
     RUN_TAG = args.run_tag
 elif FEATURE_SCALING is None and RUN_TAG is None:
@@ -1056,10 +1060,14 @@ else:
 
 def preprocess_event(x_raw):
     """
-    Pad the 12-dimensional feature vector to length 16 with zeros, then
-    normalise to unit length to form a valid quantum-state amplitude vector.
+    Pad the 12-dimensional feature vector to length 16, then normalise to unit
+    length to form a valid quantum-state amplitude vector. The first padded
+    amplitude (index N_FEAT = 12) is PAD_CONSTANT (constant padding), the
+    others are 0. PAD_CONSTANT = 0 gives the original zero padding.
     """
-    x_padded = np.concatenate([x_raw, np.zeros(N_DIM - N_FEAT)])
+    padding = np.zeros(N_DIM - N_FEAT)
+    padding[0] = PAD_CONSTANT
+    x_padded = np.concatenate([x_raw, padding])
     norm = np.linalg.norm(x_padded)
     if norm < 1e-12:
         raise ValueError("Feature vector has zero norm and cannot be normalised.")
@@ -1720,8 +1728,9 @@ best_auc  = max(history, key=lambda h: h["val_auc"])
 # folder named after the circuit, layers, training settings, and run time.
 
 timestamp  = datetime.datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
+_pad_part  = f"_pad{PAD_CONSTANT:g}" if PAD_CONSTANT != 0 else ""
 _base_name = (f"circuit{circuit_number}_layers{n_layers}_"
-              f"ev{N_EVENTS}_{n_iter}iter_batch{batch_size}_alpha{ALPHA}_seed{THETA_INIT_SEED}_{timestamp}")
+              f"ev{N_EVENTS}_{n_iter}iter_batch{batch_size}_alpha{ALPHA}{_pad_part}_seed{THETA_INIT_SEED}_{timestamp}")
 output_dir = f"{RUN_TAG}_{_base_name}" if RUN_TAG is not None else _base_name
 os.makedirs(output_dir, exist_ok=True)
 print(f"\nSaving outputs to: {output_dir}/")
@@ -1749,6 +1758,7 @@ results = {
         "feature_std"             : FEAT_STD.tolist() if FEAT_STD is not None else None,
         "feature_min"             : FEAT_MIN.tolist() if FEAT_MIN is not None else None,
         "feature_max"             : FEAT_MAX.tolist() if FEAT_MAX is not None else None,
+        "PAD_CONSTANT"            : PAD_CONSTANT,
         "EVENT_ORDER"             : EVENT_ORDER,
         "DATA_SHUFFLE_SEED"       : DATA_SHUFFLE_SEED,
         "RESHUFFLE_BETWEEN_PASSES": RESHUFFLE_BETWEEN_PASSES,
@@ -2050,6 +2060,7 @@ classifier_script = textwrap.dedent(f"""\
     N_QUBITS        = {N_QUBITS}
     N_FEAT          = {N_FEAT}
     N_DIM           = {N_DIM}
+    PAD_CONSTANT    = {PAD_CONSTANT}   # constant padding value used in training (0 = zero padding)
     USE_STATEVECTOR = {USE_STATEVECTOR}   # True = exact statevector; False = shot-based
     Nm              = {Nm}                # shots per call (used when USE_STATEVECTOR=False and IBM=None)
 
@@ -2099,8 +2110,10 @@ classifier_script = textwrap.dedent(f"""\
             x = 2.0 * x - 1.0
             x[feat_range == 0] = 0.0
 
-        # Zero-padding and L2 normalisation for amplitude embedding.
-        x_padded = np.concatenate([x, np.zeros(N_DIM - N_FEAT)])
+        # Padding (first padded amplitude = PAD_CONSTANT, others 0) and L2 normalisation.
+        padding = np.zeros(N_DIM - N_FEAT)
+        padding[0] = PAD_CONSTANT
+        x_padded = np.concatenate([x, padding])
         norm = np.linalg.norm(x_padded)
 
         if norm < 1e-12:
