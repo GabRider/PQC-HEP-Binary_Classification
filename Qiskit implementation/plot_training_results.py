@@ -538,6 +538,35 @@ def plot_losses(
 
     _save(fig, plots_dir, "loss_train_vs_val")
 
+def plot_auc_vs_epoch(history_path, plots_dir):
+    """Plot the weighted training and validation AUC versus epoch (from history.csv)."""
+
+    with open(history_path, newline="") as f:
+        rows = list(csv.DictReader(f))
+
+    epochs = np.array([int(row["epoch"]) for row in rows])
+    train_auc = np.array([float(row["train_auc"]) for row in rows])
+    val_auc = np.array([float(row["val_auc"]) for row in rows])
+
+    fig, ax = plt.subplots(figsize=(7.2, 5.5))
+
+    ax.plot(epochs, train_auc, color="tab:blue", linewidth=2, label="Training AUC")
+    ax.plot(epochs, val_auc, color="tab:orange", linewidth=2, label="Validation AUC")
+
+    best = int(np.argmax(val_auc))
+    ax.plot(epochs[best], val_auc[best], "o", color="tab:orange")
+    ax.annotate(f"max val AUC = {val_auc[best]:.4f} (epoch {epochs[best]})",
+                (epochs[best], val_auc[best]), textcoords="offset points",
+                xytext=(-10, -18), ha="right")
+
+    ax.set_xlabel("Epoch")
+    ax.set_ylabel("Weighted AUC")
+    ax.set_title("Training and Validation AUC")
+    ax.legend()
+    ax.grid(alpha=0.2)
+
+    _save(fig, plots_dir, "auc_train_vs_val")
+
 # ============================================================
 # 4. FOM
 # ============================================================
@@ -854,6 +883,10 @@ def generate_all_plots(output_dir, include_testing=True, include_fom=False):
         val_loss,
         plots_dir
     )
+
+    # 3b. Training and validation AUC
+
+    plot_auc_vs_epoch(history_path, plots_dir)
 
     # 4. Additional testing plots
 

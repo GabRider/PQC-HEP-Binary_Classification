@@ -25,7 +25,12 @@ REPO="$(cd "$EXP/../.." && pwd)"               # repository root
 CODE="$REPO/Qiskit implementation"
 DATA="$REPO/data"
 
-DIR=grid/c$(printf %02d $CIRCUIT)_L${LAYERS}   # e.g. grid/c06_L1
+SCALING=${SCALING:-minmax}
+if [ "$SCALING" = "zscore" ]; then
+    DIR=grid/c$(printf %02d $CIRCUIT)_L${LAYERS}            # old z-score grids, e.g. grid/c06_L1
+else
+    DIR=grid_${SCALING}/c$(printf %02d $CIRCUIT)_L${LAYERS} # e.g. grid_minmax/c06_L1
+fi
 RUNS="$EXP/results/$DIR"
 LOGS="$EXP/logs/$DIR"
 mkdir -p "$RUNS" "$LOGS"
@@ -38,7 +43,7 @@ run() {
     echo "=== start $NAME  ($(date +%H:%M:%S)) ==="
     python "$CODE/PQC_train.py" --circuits-file "$CODE/circuits_library_Qiskit.py" \
         --circuit-number $CIRCUIT --n-layers $LAYERS --data-folder "$DATA" --backend hybrid \
-        --max-events $N_EVENTS --n-iter $N_ITER --batch-size $B --alpha $A --theta-seed $S --no-testing --no-plots \
+        --max-events $N_EVENTS --n-iter $N_ITER --batch-size $B --alpha $A --theta-seed $S --scaling $SCALING --no-testing --no-plots \
         --run-tag grid > "$LOGS/$NAME.txt" 2>&1 \
         || echo "=== FAILED $NAME, see $LOGS/$NAME.txt ==="
 }
