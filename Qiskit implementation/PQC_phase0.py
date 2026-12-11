@@ -166,6 +166,14 @@ GENERATE_FOM_PLOTS = True
 FOM_LUMINOSITY = 35866.0
 FOM_SYSTEMATIC = 0.20
 
+# Signal mass point used for the physics FOM.
+FOM_SIGNAL_PROCESS = "T2DegStop_550_520.root"
+
+# Validation sample splitting factors (Option 5)
+FOM_VAL_SIGNAL_FACTOR = 4.0
+FOM_VAL_MAIN_BKG_FACTOR = 4.0
+FOM_VAL_SMALL_BKG_FACTOR = 0.0
+
 # Testing sample splitting factors (Option 5)
 FOM_TEST_SIGNAL_FACTOR = 2.0
 FOM_TEST_MAIN_BKG_FACTOR = 2.0
@@ -857,6 +865,13 @@ val_process_counts_full = {
     proc: int(np.sum(val_processes == proc))
     for proc in np.unique(val_processes)
 }
+
+if not (1 <= N_VAL <= len(val_events)):
+    raise ValueError(
+        f"Invalid N_VAL={N_VAL}. "
+        f"Available validation events: {len(val_events)}."
+    )
+
 rng_val = np.random.default_rng(seed=DATA_SHUFFLE_SEED)
 
 if BALANCE_VAL_CLASSES:
@@ -1337,6 +1352,102 @@ def apply_testing_split_factors(labels, physics_weights, processes):
 
     return corrected_weights
 
+def apply_validation_split_factors(
+    labels,
+    physics_weights,
+    processes,
+    process_counts_full,
+    process_counts_selected
+):
+    """
+    Correct validation physics weights for:
+      1. Original dataset splitting.
+      2. Additional validation event selection.
+    """
+
+    labels = np.asarray(labels)
+    physics_weights = np.asarray(
+        physics_weights, dtype=float
+    )
+    processes = np.asarray(processes, dtype=str)
+
+    if not (
+        labels.shape
+        == physics_weights.shape
+        == processes.shape
+    ):
+        raise ValueError(
+            "Inconsistent validation array shapes."
+        )
+
+    signal_mask = labels == 1
+    background_mask = labels == 0
+
+    main_bkg_mask = background_mask & np.array([
+        proc.startswith(FOM_MAIN_BKG_PREFIXES)
+        for proc in processes
+    ])
+
+    small_bkg_mask = background_mask & np.array([
+        proc.startswith(FOM_SMALL_BKG_PREFIXES)
+        for proc in processes
+    ])
+
+    unknown_mask = background_mask & ~(
+        main_bkg_mask | small_bkg_mask
+    )
+
+    if np.any(unknown_mask):
+        raise ValueError(
+            "Unknown validation background processes: "
+            f"{np.unique(processes[unknown_mask]).tolist()}"
+        )
+
+    # Original dataset splitting correction.
+    split_factors = np.ones(len(labels), dtype=float)
+
+    split_factors[signal_mask] = (
+        FOM_VAL_SIGNAL_FACTOR
+    )
+
+    split_factors[main_bkg_mask] = (
+        FOM_VAL_MAIN_BKG_FACTOR
+    )
+
+    split_factors[small_bkg_mask] = (
+        FOM_VAL_SMALL_BKG_FACTOR
+    )
+
+    # Additional validation subset correction.
+    subset_factors = np.ones(len(labels), dtype=float)
+
+    for proc, n_full in process_counts_full.items():
+
+        n_selected = process_counts_selected.get(proc, 0)
+
+        if n_selected == 0:
+
+            if proc.startswith(FOM_SMALL_BKG_PREFIXES):
+                continue
+
+            raise ValueError(
+                f"Validation process '{proc}' has "
+                f"{n_full} available events but none "
+                "were selected. Increase N_VAL."
+            )
+
+        subset_factors[processes == proc] = (
+            n_full / n_selected
+        )
+
+    corrected_weights = (
+        physics_weights
+        * split_factors
+        * subset_factors
+    )
+
+    return corrected_weights
+
 
 def compute_fom_yields(
     predictions,
@@ -1385,6 +1496,32 @@ def scan_fom(
         results.append([cut, S, B, fom])
 
     return np.asarray(results, dtype=float)
+
+def find_best_fom_cut(fom_results):
+    """
+    Return the cut that maximises the FOM,
+    ignoring undefined or non-finite values.
+    """
+
+    valid_mask = np.isfinite(fom_results[:, 3])
+
+    if not np.any(valid_mask):
+        raise ValueError(
+            "No valid FOM values were found."
+        )
+
+    valid_results = fom_results[valid_mask]
+
+    best_idx = np.argmax(valid_results[:, 3])
+
+    best_row = valid_results[best_idx]
+
+    return {
+        "cut": float(best_row[0]),
+        "signal_yield": float(best_row[1]),
+        "background_yield": float(best_row[2]),
+        "fom": float(best_row[3])
+    }
 
 
 
@@ -1683,6 +1820,84 @@ pass_bar.close()
 theta_final   = theta_current.tolist()
 gate_sequence = record_final_circuit(theta_final)
 theta_labels  = generate_theta_labels(gate_sequence)
+
+# --- Final validation FOM and cut optimisation ----------------------
+
+if GENERATE_FOM:
+
+    print("\nEvaluating validation Figure of Merit...")
+
+    cuts = np.arange(
+        FOM_CUT_MIN,
+        FOM_CUT_MAX + FOM_CUT_STEP / 2,
+        FOM_CUT_STEP
+    )
+
+    val_fom_weights = apply_validation_split_factors(
+        val_labels,
+        val_physics_weights,
+        val_processes,
+        val_process_counts_full,
+        val_process_counts_selected
+    )
+
+    # Select the signal mass point used for the FOM.
+    # Keep all background events.
+
+    val_signal_mask = (
+        (val_labels == 1)
+        & (val_processes == FOM_SIGNAL_PROCESS)
+        )
+
+    if not np.any(val_signal_mask):
+        raise ValueError(
+            f"Signal process '{FOM_SIGNAL_PROCESS}' "
+            "not found in the validation sample."
+    )
+
+    val_fom_mask = (
+        (val_labels == 0) | val_signal_mask
+    )
+
+    print(f"  FOM signal process: {FOM_SIGNAL_PROCESS}")
+    print(f"  FOM signal events : {np.sum(val_signal_mask)}")
+    print(f"  FOM bkg events    : {np.sum(val_labels == 0)}")
+
+    val_fom_results = scan_fom(
+        val_p_final[val_fom_mask],
+        val_labels[val_fom_mask],
+        val_fom_weights[val_fom_mask],
+        FOM_LUMINOSITY,
+        FOM_SYSTEMATIC,
+        cuts
+    )
+
+    best_val_fom = find_best_fom_cut(
+        val_fom_results
+    )
+
+    optimal_cut = best_val_fom["cut"]
+
+    print(
+        f"  Optimal validation cut : "
+        f"{optimal_cut:.6f}"
+    )
+
+    print(
+        f"  Maximum validation FOM : "
+        f"{best_val_fom['fom']:.6f}"
+    )
+
+    print(
+        f"  Validation signal yield: "
+        f"{best_val_fom['signal_yield']:.6f}"
+    )
+
+    print(
+        f"  Validation background yield: "
+        f"{best_val_fom['background_yield']:.6f}"
+    )
+
 # --- Final testing evaluation ---------------------------------------
 
 if RUN_TESTING:
@@ -1719,6 +1934,69 @@ if RUN_TESTING:
 
     print(f"  Testing weighted AUC   : {test_auc:.6f}")
     print(f"  Testing unweighted AUC : {test_auc_unweighted:.6f}")
+
+    if GENERATE_FOM:
+
+        if N_TEST is not None:
+            raise ValueError(
+                "Final testing FOM requires the full "
+                "testing sample (N_TEST=None)."
+            )
+
+        test_fom_weights = apply_testing_split_factors(
+            test_labels,
+            test_physics_weights,
+            test_processes
+            )
+
+        test_signal_mask = (
+            (test_labels == 1)
+            & (test_processes == FOM_SIGNAL_PROCESS)
+        )
+
+        if not np.any(test_signal_mask):
+            raise ValueError(
+                f"Signal process '{FOM_SIGNAL_PROCESS}' "
+                "not found in the testing sample."
+            )
+
+        test_fom_mask = (
+            (test_labels == 0) | test_signal_mask
+        )
+
+        test_signal, test_background = compute_fom_yields(
+            test_predictions[test_fom_mask],
+            test_labels[test_fom_mask],
+            test_fom_weights[test_fom_mask],
+            optimal_cut,
+            FOM_LUMINOSITY
+        )
+
+        test_fom_at_val_cut = compute_fom(
+            test_signal,
+            test_background,
+            FOM_SYSTEMATIC
+        )
+
+        print(
+            f"  Applied validation cut : "
+            f"{optimal_cut:.6f}"
+        )
+
+        print(
+            f"  Testing signal yield   : "
+            f"{test_signal:.6f}"
+        )
+
+        print(
+            f"  Testing background yield: "
+            f"{test_background:.6f}"
+        )
+
+        print(
+            f"  Final testing FOM      : "
+            f"{test_fom_at_val_cut:.6f}"
+        )
 
 
 # =============================================================================
@@ -1802,12 +2080,18 @@ results = {
         "GENERATE_FOM": GENERATE_FOM,
         "FOM_LUMINOSITY": FOM_LUMINOSITY,
         "FOM_SYSTEMATIC": FOM_SYSTEMATIC,
+        "FOM_VAL_SIGNAL_FACTOR": FOM_VAL_SIGNAL_FACTOR,
+        "FOM_VAL_MAIN_BKG_FACTOR": FOM_VAL_MAIN_BKG_FACTOR,
+        "FOM_VAL_SMALL_BKG_FACTOR": FOM_VAL_SMALL_BKG_FACTOR,
+        "FOM_CUT_SELECTION_DATASET": "validation",
+        "FOM_VALIDATION_SUBSET_CORRECTION": "per_process",
         "FOM_TEST_SIGNAL_FACTOR": FOM_TEST_SIGNAL_FACTOR,
         "FOM_TEST_MAIN_BKG_FACTOR": FOM_TEST_MAIN_BKG_FACTOR,
         "FOM_TEST_SMALL_BKG_FACTOR": FOM_TEST_SMALL_BKG_FACTOR,
         "FOM_CUT_STEP": FOM_CUT_STEP,
         "FOM_CUT_MIN" : FOM_CUT_MIN,
-        "FOM_CUT_MAX" : FOM_CUT_MAX
+        "FOM_CUT_MAX" : FOM_CUT_MAX,
+        "FOM_SIGNAL_PROCESS": FOM_SIGNAL_PROCESS
     },
     "circuit": {
         "circuit_number"     : circuit_number,
@@ -1822,6 +2106,19 @@ results = {
         "theta_labels"           : theta_labels,
         "global_eval_checkpoints": global_eval_results,
         "batch_eval_checkpoints" : batch_eval_results,
+        "optimal_validation_cut": (
+            optimal_cut if GENERATE_FOM else None
+            ),
+        "maximum_validation_fom": (
+            best_val_fom["fom"] if GENERATE_FOM else None
+            ),
+        "testing_fom_at_validation_cut": (
+            float(test_fom_at_val_cut)
+            if GENERATE_FOM
+            and RUN_TESTING
+            and np.isfinite(test_fom_at_val_cut)
+            else None
+            ),
     },
 }
 
@@ -1902,69 +2199,175 @@ if RUN_TESTING:
 
 if GENERATE_FOM:
 
-    if not RUN_TESTING:
-        raise ValueError(
-            "GENERATE_FOM=True requires RUN_TESTING=True."
-        )
-
-    cuts = np.arange(
-        FOM_CUT_MIN,
-        FOM_CUT_MAX + FOM_CUT_STEP / 2,
-        FOM_CUT_STEP
-    )
-
-    # Correct testing weights for the original dataset splitting.
-    test_fom_weights = apply_testing_split_factors(
-        test_labels,
-        test_physics_weights,
-        test_processes
-    )
-
-    test_fom_results = scan_fom(
-        test_predictions,
-        test_labels,
-        test_fom_weights,
-        FOM_LUMINOSITY,
-        FOM_SYSTEMATIC,
-        cuts
-    )
-
     fom_dir = os.path.join(output_dir, "fom")
     os.makedirs(fom_dir, exist_ok=True)
 
-    fom_csv_path = os.path.join(
-        fom_dir, "fom_testing.csv"
+    # --- Validation FOM curve ---------------------------------------
+
+    val_fom_csv_path = os.path.join(
+        fom_dir, "fom_validation.csv"
     )
 
     np.savetxt(
-        fom_csv_path,
-        test_fom_results,
+        val_fom_csv_path,
+        val_fom_results,
         delimiter=",",
         header="cut,signal_yield,background_yield,fom",
         comments=""
     )
 
     fom_summary = {
-        "dataset": "testing",
-        "n_test_events": int(len(test_labels)),
-        "n_test_signal": int(np.sum(test_labels == 1)),
-        "n_test_background": int(np.sum(test_labels == 0)),
+        "dataset": (
+            "validation_and_testing"
+            if RUN_TESTING else "validation"
+        ),
+
+        "cut_selection_dataset": "validation",
+
         "luminosity": FOM_LUMINOSITY,
         "background_systematic": FOM_SYSTEMATIC,
-        "splitting_factors": {
-            "signal": FOM_TEST_SIGNAL_FACTOR,
-            "main_background": FOM_TEST_MAIN_BKG_FACTOR,
-            "small_background": FOM_TEST_SMALL_BKG_FACTOR
-        },
-        "main_background_prefixes": list(FOM_MAIN_BKG_PREFIXES),
-        "small_background_prefixes": list(FOM_SMALL_BKG_PREFIXES),
+
         "cut_min": FOM_CUT_MIN,
         "cut_max": FOM_CUT_MAX,
         "cut_step": FOM_CUT_STEP,
         "n_cuts": int(len(cuts)),
-        "weighted_test_auc": float(test_auc),
-        "unweighted_test_auc": float(test_auc_unweighted)
+
+        "main_background_prefixes": list(
+            FOM_MAIN_BKG_PREFIXES
+        ),
+
+        "small_background_prefixes": list(
+            FOM_SMALL_BKG_PREFIXES
+        ),
+
+        "validation_splitting_factors": {
+            "signal": FOM_VAL_SIGNAL_FACTOR,
+            "main_background": FOM_VAL_MAIN_BKG_FACTOR,
+            "small_background": FOM_VAL_SMALL_BKG_FACTOR
+        },
+
+        "validation_subset_correction": "per_process",
+
+        "validation_process_counts_full":
+            val_process_counts_full,
+
+        "validation_process_counts_selected":
+            val_process_counts_selected,
+
+        "n_val_events": int(len(val_labels)),
+
+        "n_val_signal": int(
+            np.sum(val_labels == 1)
+        ),
+
+        "n_val_background": int(
+            np.sum(val_labels == 0)
+        ),
+
+        "optimal_validation_cut": optimal_cut,
+
+        "maximum_validation_fom":
+            best_val_fom["fom"],
+
+        "validation_signal_yield":
+            best_val_fom["signal_yield"],
+
+        "validation_background_yield":
+            best_val_fom["background_yield"],
+
+        "signal_process": FOM_SIGNAL_PROCESS
     }
+
+    print(
+        f"  Validation FOM curve saved: "
+        f"{val_fom_csv_path}"
+    )
+
+    # --- Testing FOM curve (diagnostic only) -------------------------
+
+    if RUN_TESTING:
+
+        test_fom_results = scan_fom(
+            test_predictions[test_fom_mask],
+            test_labels[test_fom_mask],
+            test_fom_weights[test_fom_mask],
+            FOM_LUMINOSITY,
+            FOM_SYSTEMATIC,
+            cuts
+        )
+        test_fom_csv_path = os.path.join(
+            fom_dir, "fom_testing.csv"
+        )
+
+        np.savetxt(
+            test_fom_csv_path,
+            test_fom_results,
+            delimiter=",",
+            header="cut,signal_yield,background_yield,fom",
+            comments=""
+        )
+
+        fom_summary.update({
+
+            "n_test_events": int(len(test_labels)),
+
+            "n_test_signal": int(
+                np.sum(test_labels == 1)
+            ),
+
+            "n_test_background": int(
+                np.sum(test_labels == 0)
+            ),
+
+            "splitting_factors": {
+                "signal": FOM_TEST_SIGNAL_FACTOR,
+                "main_background": FOM_TEST_MAIN_BKG_FACTOR,
+                "small_background": FOM_TEST_SMALL_BKG_FACTOR
+            },
+
+            "weighted_test_auc": float(test_auc),
+
+            "unweighted_test_auc": float(
+                test_auc_unweighted
+            ),
+
+            "testing_cut": optimal_cut,
+
+            "testing_signal_yield": float(
+                test_signal
+            ),
+
+            "testing_background_yield": float(
+                test_background
+            ),
+
+            "testing_fom_at_validation_cut": (
+                float(test_fom_at_val_cut)
+                if np.isfinite(test_fom_at_val_cut)
+                else None
+            ),
+
+            "testing_curve_purpose": "diagnostic_only",
+
+            "n_val_fom_events": int(
+                np.sum(val_fom_mask)
+            ),
+
+            "n_val_fom_signal": int(
+                np.sum(val_signal_mask)
+            ),
+
+            "n_val_fom_background": int(
+                np.sum(val_labels == 0)
+            ),
+        })
+
+        print(
+            f"  Testing FOM curve saved: "
+            f"{test_fom_csv_path}"
+        )
+
+    # --- Save FOM summary -------------------------------------------
 
     fom_json_path = os.path.join(
         fom_dir, "fom_results.json"
@@ -1973,8 +2376,10 @@ if GENERATE_FOM:
     with open(fom_json_path, "w") as f:
         json.dump(fom_summary, f, indent=2)
 
-    print(f"  Testing FOM curve saved: {fom_csv_path}")
-    print(f"  Testing FOM summary saved: {fom_json_path}")
+    print(
+        f"  FOM summary saved: "
+        f"{fom_json_path}"
+    )
 
 
 # --- Standalone classifier script --------------------------------------------
@@ -2065,6 +2470,7 @@ classifier_script = textwrap.dedent(f"""\
     # ---- Trained parameters (baked in as literals inside the circuit below) ------
     THETA_FINAL  = {theta_literal}
     THETA_LABELS = {labels_literal}
+    CLASSIFICATION_CUT = {repr(optimal_cut if GENERATE_FOM else 0.5)}
 
     # ---- Feature scaling from training (do not modify) -------------------
     FEATURE_SCALING = {repr(FEATURE_SCALING)}
@@ -2146,7 +2552,7 @@ classifier_script = textwrap.dedent(f"""\
     def print_result(y, index=None):
         # Print one result line: probability and SIGNAL/BACKGROUND label.
         prefix = f"Event {{index:6d}} : " if index is not None else ""
-        label  = "SIGNAL" if y >= 0.5 else "BACKGROUND"
+        label = "SIGNAL" if y > CLASSIFICATION_CUT else "BACKGROUND"
         print(f"{{prefix}}P(signal) = {{y:.4f}}   ->   {{label}}")
 
     if len(sys.argv) > 1:
