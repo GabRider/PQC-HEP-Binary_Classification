@@ -23,9 +23,10 @@ HERE="$(cd "$(dirname "$0")" && pwd)"          # experiments/training_setup/scan
 EXP="$(dirname "$HERE")"                       # experiments/training_setup/
 REPO="$(cd "$EXP/../.." && pwd)"               # repository root
 CODE="$REPO/Qiskit implementation"
-DATA="$REPO/data"
+DATA_SUB=${DATA_SUB:-}                         # "" = data/, "clean" = data/clean/
+DATA="$REPO/data${DATA_SUB:+/$DATA_SUB}"
 
-DIR=padding/c$(printf %02d $CIRCUIT)_L${LAYERS}   # e.g. padding/c06_L1
+DIR=padding${DATA_SUB:+_$DATA_SUB}/c$(printf %02d $CIRCUIT)_L${LAYERS}   # e.g. padding_clean/c06_L1
 RUNS="$EXP/results/$DIR"
 LOGS="$EXP/logs/$DIR"
 mkdir -p "$RUNS" "$LOGS"
