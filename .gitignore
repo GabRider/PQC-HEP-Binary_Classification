@@ -66,3 +66,7 @@ experiments/*/results/grid*/*/*/*_predictions.csv
 experiments/*/results/grid*/*/*/plots/
 !experiments/*/results/padding/*/*iter_batch*/
 experiments/*/results/padding/*/*/*_predictions.csv
+
+!experiments/*/results/padding_clean/*/*iter_batch*/
+experiments/*/results/padding_clean/*/*/*_predictions.csv
+experiments/*/results/padding_clean/*/*/plots/
