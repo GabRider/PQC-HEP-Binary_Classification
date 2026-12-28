@@ -2,13 +2,12 @@
 grid_summary.py - summary tables of the alpha x b grid (100,000 events, 3 theta seeds).
 
 Reads results.json and history.csv in every run folder of
-experiments/training_setup/results/grid/c<circuit>_L<layers>/ and writes two tables in the same folder:
+experiments/training_setup/results/grid[_<scaling><suffix>]/c<circuit>_L<layers>/ and writes two tables in the same folder:
   grid_runs.csv     one line per run (72 lines)
   grid_configs.csv  one line per (alpha, b): mean, min and max over the theta seeds (24 lines),
                     sorted by mean validation loss
 
-Usage (from anywhere):  python experiments/training_setup/analysis/grid_summary.py [circuit layers], e.g. 2 1
-Without arguments: circuit 6, L = 1.
+Usage (from anywhere):  python experiments/training_setup/analysis/grid_summary.py [circuit layers scaling suffix], e.g. 6 1 minmax _clean_pad2
 """
 
 import json
@@ -22,7 +21,8 @@ HERE = Path(__file__).parent                          # experiments/training_set
 CIRCUIT = int(sys.argv[1]) if len(sys.argv) > 1 else 6
 LAYERS  = int(sys.argv[2]) if len(sys.argv) > 2 else 1
 SCALING = sys.argv[3] if len(sys.argv) > 3 else "zscore"
-GRID = "grid" if SCALING == "zscore" else f"grid_{SCALING}"   # grid/ (old z-score) or grid_minmax/
+SUFFIX  = sys.argv[4] if len(sys.argv) > 4 else ""    # e.g. "_clean_pad2" for grid_minmax_clean_pad2/
+GRID = "grid" if SCALING == "zscore" else f"grid_{SCALING}{SUFFIX}"   # grid/, grid_minmax/ or grid_minmax_clean_pad2/
 NAME = f"c{CIRCUIT:02d}_L{LAYERS}"                    # e.g. c06_L1
 RUNS = HERE.parent / "results" / GRID / NAME          # the 72 run folders, and the two tables
 

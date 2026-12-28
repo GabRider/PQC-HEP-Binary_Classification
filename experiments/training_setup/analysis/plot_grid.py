@@ -2,10 +2,10 @@
 plot_grid.py - figures of the alpha x b grid (circuit 6 by default, or the circuit given as argument; 100,000 events, 3 theta seeds).
 
 Reads grid_configs.csv and grid_runs.csv (written by grid_summary.py) and the history.csv files of the
-run folders in experiments/training_setup/results/grid/c<circuit>_L<layers>/, and saves the figures
-(PDF for LaTeX, PNG for slides and e-mails) in experiments/training_setup/figures/grid/c<circuit>_L<layers>/.
+run folders in experiments/training_setup/results/grid[_<scaling><suffix>]/c<circuit>_L<layers>/, and saves the figures
+(PDF for LaTeX, PNG for slides and e-mails) in experiments/training_setup/figures/grid[_<scaling><suffix>]/c<circuit>_L<layers>/.
 
-Usage (from anywhere):  python experiments/training_setup/analysis/plot_grid.py [circuit layers], e.g. 2 1
+Usage (from anywhere):  python experiments/training_setup/analysis/plot_grid.py [circuit layers scaling suffix], e.g. 6 1 minmax _clean_pad2
 Run grid_summary.py first.
 """
 
@@ -21,7 +21,9 @@ HERE = Path(__file__).parent                          # experiments/training_set
 CIRCUIT = int(sys.argv[1]) if len(sys.argv) > 1 else 6
 LAYERS  = int(sys.argv[2]) if len(sys.argv) > 2 else 1
 SCALING = sys.argv[3] if len(sys.argv) > 3 else "zscore"
-GRID = "grid" if SCALING == "zscore" else f"grid_{SCALING}"   # grid/ (old z-score) or grid_minmax/
+SUFFIX  = sys.argv[4] if len(sys.argv) > 4 else ""    # e.g. "_clean_pad2" for grid_minmax_clean_pad2/
+GRID = "grid" if SCALING == "zscore" else f"grid_{SCALING}{SUFFIX}"   # grid/, grid_minmax/ or grid_minmax_clean_pad2/
+LABEL = SCALING if not SUFFIX else f"{SCALING}, " + SUFFIX.strip("_").replace("_pad", ", c = ").replace("clean", "clean data")
 NAME = f"c{CIRCUIT:02d}_L{LAYERS}"                    # e.g. c06_L1
 RUNS = HERE.parent / "results" / GRID / NAME          # the 72 run folders and the two tables (input)
 OUT  = HERE.parent / "figures" / GRID / NAME          # figures (output)
@@ -76,7 +78,7 @@ def val(alpha, batch, column):
 
 def read_val_loss(alpha, batch, seed):
     """Validation loss at each epoch (0 to 50) of one run, read from its history.csv."""
-    folder = next(RUNS.glob(f"grid_hybrid_*_batch{batch}_alpha{alpha}_seed{seed}_*"))
+    folder = next(RUNS.glob(f"grid_hybrid_*_batch{batch}_alpha{alpha}_*seed{seed}_*"))
     with open(folder / "history.csv") as f:
         return np.array([float(h["val_loss"]) for h in csv.DictReader(f)])
 
@@ -121,7 +123,7 @@ for s in ax.spines.values():
 cbar = fig.colorbar(im, ax=ax, extend="max")
 cbar.set_label("validation loss at the best epoch (mean of 3 seeds)")
 cbar.outline.set_visible(False)
-ax.set_title(f"Validation loss, circuit {CIRCUIT}, 100k events, 50 epochs, {SCALING}", fontsize=11)
+ax.set_title(f"Validation loss, circuit {CIRCUIT}, 100k events, 50 epochs, {LABEL}", fontsize=11)
 save(fig, "G1_heatmap_val_loss")
 
 # =====================================================================================
@@ -161,7 +163,8 @@ for b, colour, marker in zip(BATCHES, BATCH_COLOURS, BATCH_MARKERS):
                 markeredgecolor="white", markeredgewidth=0.8, elinewidth=1, capsize=0,
                 label=b_label(b))
 ax.axvline(np.pi, color="#9a9993", linewidth=1)
-ax.text(np.pi * 1.1, 0.712, "π rad", fontsize=8, color=MUTED)
+ax.text(np.pi * 1.1, ax.get_ylim()[1] - 0.04 * (ax.get_ylim()[1] - ax.get_ylim()[0]),
+        "π rad", fontsize=8, color=MUTED)
 ax.set_xscale("log")
 ax.set_xlabel("α × number of steps in 50 epochs (rad)")
 ax.set_ylabel("validation loss at the best epoch")
@@ -231,6 +234,6 @@ handles.append(plt.Line2D([], [], linestyle="", marker="o", color="#9a9993", mar
                           markeredgewidth=1.5, markersize=8,
                           label="best epoch ≥ 45 for at least 2 of the 3 seeds"))
 ax.legend(handles=handles, fontsize=8, frameon=False, loc="upper left")
-ax.set_title(f"Cost against performance, configurations with mean validation loss ≤ {LOSS_CUT}",
+ax.set_title(f"Cost against performance, configurations with mean validation loss ≤ {LOSS_CUT:.4f}",
              fontsize=10)
 save(fig, "G4_cost_vs_val_loss")
